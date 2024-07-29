@@ -6,8 +6,9 @@ edition = "2021"
 [dependencies]
 device_query = "2.1.0"
 cpal = "0.15.3"
-whisper-rs = "0.11.1"
+whisper-rs = {git = "https://github.com/tazz4843/whisper-rs.git"}
 anyhow = "1.0.86"
 hound = "3.5.1"
-
+lazy_static = "1.5.0"
+arboard = "3.4.0"
 
