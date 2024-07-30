@@ -30,13 +30,6 @@ pub fn transcribe_audio(captured_audio: Arc<Mutex<Vec<f32>>>) -> String {
     println!("{:?}", segments);
     
     segments.join(" ")
-    // for i in 0..num_segments {
-    //     // Get the transcribed text and timestamps for the current segment.
-    //     let segment = state
-    //         .full_get_segment_text(i)
-    //         .expect("failed to get segment");
-    // 
-    //     println!("{}", segment);
-    // }
+    
     
 }
