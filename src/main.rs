@@ -1,19 +1,18 @@
-use std::sync::{Arc, mpsc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
 use arboard::Clipboard;
-use device_query::{Keycode};
+use device_query::Keycode;
 
 mod capture;
 mod transcribe;
 
-mod model;
 mod keys;
+mod model;
 
 const SHORTCUT_KEY: Keycode = Keycode::F9;
 const HOLD_DURATION: Duration = Duration::from_millis(200);
-
 
 fn main() {
     let mut key_monitor = keys::KeyHandler::new(SHORTCUT_KEY, HOLD_DURATION);
@@ -26,7 +25,7 @@ fn main() {
     let mut handle: Option<thread::JoinHandle<()>> = None;
 
     println!(
-        "MindDump is running. Press and hold {} for at least {}ms to trigger the event.",
+        "Press and hold {} for at least {}ms to record audio.",
         SHORTCUT_KEY,
         HOLD_DURATION.as_millis()
     );
@@ -36,24 +35,24 @@ fn main() {
 
         match (active, key_pressed) {
             (true, false) => {
-                
                 handle.take();
                 println!("Transcribing audio...");
                 let transcription = transcribe::transcribe_audio(captured_audio.clone());
-                clipboard.set_text(&transcription).unwrap();
                 captured_audio.lock().unwrap().clear();
                 active = false;
+                if transcription.is_some() {
+                    clipboard.set_text(&transcription.unwrap()).unwrap();
+                }
             }
             (false, true) => {
                 // Key held for the required duration
-                
+
                 active = true;
             }
             _ => {}
         }
 
         if active && handle.is_none() {
-            
             let stop_recording = stop_recording.clone();
             let tx = tx.clone();
             let captured_audio = captured_audio.clone();
@@ -64,7 +63,6 @@ fn main() {
             while key_monitor.key_tick() == true {
                 // Wait for the key to be released
                 thread::sleep(Duration::from_millis(100));
-                println!("Waiting for key release");
             }
             *stop_recording_copy.lock().unwrap() = true;
             // Key released after being held

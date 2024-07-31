@@ -36,19 +36,19 @@ impl KeyHandler {
                 // Key released after being held
                 self.key_pressed_time = None;
                 self.key_held = false;
-                println!("Key released after being held");
+
                 false
             }
             (false, Some(t), false) if (now - t) < self.hold_time => {
                 // Key released without being held
                 self.key_pressed_time = None;
-                println!("Key released without being held");
+
                 false
             }
             (true, None, false) => {
                 // Key pressed for the first time
                 self.key_pressed_time = Some(now);
-                println!("Key pressed for the first time");
+
                 false
             }
             (true, Some(t), _) if (now - t) >= self.hold_time => {
@@ -56,7 +56,7 @@ impl KeyHandler {
                 self.key_held = true;
                 true
             }
-            
+
             _ => false,
         };
     }

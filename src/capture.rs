@@ -19,8 +19,6 @@ pub fn handle_audio_capture(
         sample_rate: cpal::SampleRate(16000),
         buffer_size: cpal::BufferSize::Default,
     };
-
-    println!("Default input config: {:?}", config);
     let stream = device
         .build_input_stream(
             &config,
@@ -44,5 +42,5 @@ pub fn handle_audio_capture(
     drop(stream);
 
     tx.send(captured_audio.lock().unwrap().clone())
-        .expect("Failed to send data");
+        .expect("Failed to send audio");
 }
