@@ -8,7 +8,7 @@ use lazy_static::lazy_static;
 use reqwest::blocking::get;
 use whisper_rs::{WhisperContext, WhisperContextParameters};
 
-const MODEL_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en-q5_1.bin";
+const MODEL_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin";
 
 lazy_static! {
     pub static ref WHISPER_MODEL: Mutex<WhisperContext> = Mutex::new(load_whisper_model());
@@ -18,13 +18,12 @@ lazy_static! {
 fn load_whisper_model() -> WhisperContext {
     let mut context_param = WhisperContextParameters::default();
     context_param.dtw_parameters.mode = whisper_rs::DtwMode::ModelPreset {
-        model_preset: whisper_rs::DtwModelPreset::TinyEn,
+        model_preset: whisper_rs::DtwModelPreset::BaseEn,
     };
 
     let actual_model_path = get_whisper_model_path();
     match actual_model_path.exists() {
         false => {
-            make_mind_dump_dir();
             download_model();
         },
         _ => {}
@@ -45,7 +44,7 @@ fn get_whisper_model_path() -> PathBuf {
         data_dir.as_path().to_str().unwrap(),
         "mind_dump",
         "models",
-        "ggml-tiny.en-q5_1.bin",
+        "ggml-base.en-q5_1.bin",
     ]
     .iter()
     .collect()
