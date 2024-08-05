@@ -3,30 +3,39 @@ use std::sync::{Arc, Mutex};
 use whisper_rs::{FullParams, SamplingStrategy};
 use lazy_static::lazy_static;
 
-use crate::model::WHISPER_MODEL;
+use crate::model::{WhisperModel};
 
 lazy_static! {
     static ref STOP_WORDS: HashSet<&'static str> = {
         let mut sw = HashSet::new();
         sw.insert(" [BLANK_AUDIO]");
+        sw.insert(" [Silence]");
         sw
     };
 }
 
 
-pub fn transcribe_audio(captured_audio: Arc<Mutex<Vec<f32>>>) -> Option<String> {
-    let ctx = WHISPER_MODEL.lock().unwrap();
-    let mut state = ctx.create_state().expect("failed to create key");
+pub fn transcribe_audio(captured_audio: Arc<Mutex<Vec<f32>>>, model: &WhisperModel) -> Option<String> {
+
+
+    let mut state = model.context().create_state().expect("Failed to create state from context");
 
     // Create a params object for running the model.
     // The number of past samples to consider defaults to 0.
     let params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
     let audio_data = captured_audio.lock().unwrap();
 
-    state
-        .full(params, &audio_data[..])
-        .expect("failed to run model");
-
+    match 
+    state.full(params, &audio_data[..]) {
+        Ok(_) => {}
+        Err(e) => {
+            eprintln!("Failed to run model: {:?}", e);
+            return None;
+        }
+    }
+    
+        
+        
     // Iterate through the segments of the transcript.
     let num_segments = state
         .full_n_segments()

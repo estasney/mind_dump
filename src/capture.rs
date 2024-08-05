@@ -2,7 +2,6 @@ use std::sync::{Arc, mpsc, Mutex};
 use std::thread;
 use std::time::Duration;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-
 pub fn handle_audio_capture(
     captured_audio: Arc<Mutex<Vec<f32>>>,
     stop_recording: Arc<Mutex<bool>>,
@@ -13,7 +12,6 @@ pub fn handle_audio_capture(
         .default_input_device()
         .expect("No input device available");
     let inner_audio_data = captured_audio.clone();
-    println!("Capturing audio from: {}", device.name().unwrap());
     let config = cpal::StreamConfig {
         channels: 1,
         sample_rate: cpal::SampleRate(16000),
