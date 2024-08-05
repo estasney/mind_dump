@@ -1,9 +1,9 @@
-use std::collections::{HashSet};
-use std::sync::{Arc, Mutex};
-use whisper_rs::{FullParams, SamplingStrategy};
+use crate::capture::AudioCaptureState;
+use crate::model::WhisperModel;
 use lazy_static::lazy_static;
-
-use crate::model::{WhisperModel};
+use std::collections::HashSet;
+use std::sync::{Arc};
+use whisper_rs::{FullParams, SamplingStrategy};
 
 lazy_static! {
     static ref STOP_WORDS: HashSet<&'static str> = {
@@ -14,28 +14,28 @@ lazy_static! {
     };
 }
 
-
-pub fn transcribe_audio(captured_audio: Arc<Mutex<Vec<f32>>>, model: &WhisperModel) -> Option<String> {
-
-
-    let mut state = model.context().create_state().expect("Failed to create state from context");
+pub fn transcribe_audio(
+    audio_state: Arc<AudioCaptureState>,
+    model: Arc<WhisperModel>,
+    tx: std::sync::mpsc::Sender<Option<String>>,
+) {
+    let mut state = model
+        .context()
+        .create_state()
+        .expect("Failed to create state from context");
 
     // Create a params object for running the model.
     // The number of past samples to consider defaults to 0.
     let params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-    let audio_data = captured_audio.lock().unwrap();
+    let audio_data = audio_state.get_captured_audio();
 
-    match 
-    state.full(params, &audio_data[..]) {
+    match state.full(params, &audio_data[..]) {
         Ok(_) => {}
         Err(e) => {
             eprintln!("Failed to run model: {:?}", e);
-            return None;
+            tx.send(None).unwrap();
         }
     }
-    
-        
-        
     // Iterate through the segments of the transcript.
     let num_segments = state
         .full_n_segments()
@@ -50,13 +50,8 @@ pub fn transcribe_audio(captured_audio: Arc<Mutex<Vec<f32>>>, model: &WhisperMod
         .into_iter()
         .filter(|word| !STOP_WORDS.contains(word.as_str()))
         .collect::<Vec<String>>();
-
-    println!("{:?}", segments);
-    if segments.is_empty() {
-        None
-    } else {
-        let result = segments.join("");
-        println!("{}", result);
-        Some(result)
+    if segments.len() == 0 {
+        tx.send(None).unwrap();
     }
+    tx.send(Some(segments.join(" "))).unwrap();
 }

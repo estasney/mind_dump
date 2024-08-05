@@ -1,16 +1,19 @@
-use arboard::Clipboard;
-use arg_parser::Args;
-use clap::Parser;
-use dirs::data_local_dir;
-
+use std::io::{stdout, Write};
 use std::path::PathBuf;
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc};
 use std::time::Duration;
 use std::{fs, thread};
-use std::io::{stdout, Write};
-use termion::color;
 
+use arboard::Clipboard;
+use clap::Parser;
+use dirs::data_local_dir;
 use whisper_rs::install_whisper_log_trampoline;
+
+use arg_parser::Args;
+
+use crate::arg_parser::Model;
+use crate::capture::AudioCaptureState;
+use crate::model::WhisperModel;
 
 mod capture;
 mod transcribe;
@@ -18,17 +21,14 @@ mod transcribe;
 mod arg_parser;
 mod keys;
 mod model;
+mod out;
 
 pub const APP_NAME: &str = "mind_dump";
 pub const MODELS_FOLDER: &str = "models";
 
-fn main() {
+fn setup_model(model: Model) -> Arc<WhisperModel> {
     // Silences the whisper-rs logs
     install_whisper_log_trampoline();
-    let args = Args::parse();
-    let shortcut = args.shortcut;
-
-    let mut key_monitor = keys::KeyHandler::new(shortcut.clone(), args.hold_duration);
     let model_dir: PathBuf = [
         data_local_dir().unwrap().as_path(),
         APP_NAME.as_ref(),
@@ -37,47 +37,49 @@ fn main() {
     .iter()
     .collect();
     fs::create_dir_all(model_dir).expect("Failed to create model directory");
-    let mut whisper_model = model::WhisperModel::new(args.model);
+    let mut whisper_model = WhisperModel::new(model);
     whisper_model.load();
+    Arc::new(whisper_model)
+}
 
-    let (tx, rx) = mpsc::channel();
-    let captured_audio = Arc::new(Mutex::new(Vec::new()));
-    let stop_recording = Arc::new(Mutex::new(false));
+fn main() {
+    let args = Args::parse();
+    let shortcut = args.shortcut;
+    let model = args.model;
+    let whisper_model = setup_model(model);
+    let mut key_monitor = keys::KeyHandler::new(shortcut.clone(), args.hold_duration);
+    let audio_state = Arc::new(AudioCaptureState::new());
+
+    let (tx_audio, rx_audio) = mpsc::channel();
+    let (tx_transcript, rx_transcript) = mpsc::channel();
+
     let mut clipboard = Clipboard::new().unwrap();
     let mut active = false;
-    let mut handle: Option<thread::JoinHandle<()>> = None;
-    print!(
-        "Press and hold {}{}{:?}{}",
-        termion::style::Bold,
-        termion::color::Fg(color::Green),
-        shortcut
-            .iter()
-            .map(|key| key.to_string())
-            .collect::<Vec<String>>()
-            .join(" + "),
-        termion::style::Reset
-    );
-
-    if args.hold_duration.as_millis() > 0 {
-        println!(" for at least {}{}ms{}", termion::style::Bold, args.hold_duration.as_millis(), termion::style::Reset);
-    } else {
-        println!(" to start recording audio");
-    }
+    let mut capture_handle: Option<thread::JoinHandle<()>> = None;
+    out::preamble_cli(shortcut, args.hold_duration);
 
     loop {
         let key_pressed = &key_monitor.key_tick();
-
         match (active, key_pressed) {
             (true, false) => {
-                handle.take();
-                println!("{}{}Transcribing audio",termion::cursor::Up(1), termion::clear::CurrentLine);
-                let transcription =
-                    transcribe::transcribe_audio(captured_audio.clone(), &whisper_model);
-                captured_audio.lock().unwrap().clear();
-                active = false;
-                if transcription.is_some() {
-                    clipboard.set_text(&transcription.unwrap()).unwrap();
+                // Key released, start transcribing
+                capture_handle.take();
+                out::print_transcribing();
+                let state_clone = Arc::clone(&audio_state);
+                let model_clone = Arc::clone(&whisper_model);
+                let tx = tx_transcript.clone();
+                Some(thread::spawn(move || {
+                    let inner_clone = Arc::clone(&state_clone);
+                    transcribe::transcribe_audio(inner_clone, model_clone, tx);
+                }));
+                let transcript = rx_transcript.recv().unwrap();
+                if let Some(transcript) = transcript {
+                    clipboard.set_text(&transcript).unwrap();
+                    println!("{}", transcript);
+                } else {
+                    println!("No transcript available");
                 }
+                active = false;
             }
             (false, true) => {
                 // Key held for the required duration
@@ -87,13 +89,12 @@ fn main() {
             _ => {}
         }
 
-        if active && handle.is_none() {
-            let stop_recording = stop_recording.clone();
-            let tx = tx.clone();
-            let captured_audio = captured_audio.clone();
-            let stop_recording_copy = stop_recording.clone();
-            handle = Some(thread::spawn(move || {
-                capture::handle_audio_capture(captured_audio, stop_recording, tx);
+        if active && capture_handle.is_none() {
+            let tx = tx_audio.clone();
+
+            let state_clone = Arc::clone(&audio_state);
+            capture_handle = Some(thread::spawn(move || {
+                capture::handle_audio_capture(state_clone, tx);
             }));
             stdout().flush().unwrap();
             print!("Recording audio.");
@@ -102,14 +103,13 @@ fn main() {
                 thread::sleep(Duration::from_millis(100));
                 print!(".");
                 stdout().flush().unwrap();
-
             }
             println!();
-            *stop_recording_copy.lock().unwrap() = true;
+            audio_state.set_stop_recording(true);
             // Key released after being held
             // Wait for the audio capture thread to finish
-            rx.recv().unwrap();
-            *stop_recording_copy.lock().unwrap() = false;
+            rx_audio.recv().unwrap();
+            audio_state.set_stop_recording(false);
         }
         thread::sleep(Duration::from_millis(100));
     }
