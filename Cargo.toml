@@ -14,4 +14,4 @@ lazy_static = "1.5.0"
 arboard = "3.4.0"
 dirs = "5.0.1"
 reqwest = { version = "0.12.5", features = ["blocking"] }
-termion = "4.0.2"
+crossterm = "0.28.1"

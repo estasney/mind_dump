@@ -15,7 +15,7 @@ pub struct Args {
     pub shortcut: Vec<Keycode>,
 
     /// Which whisper model to use for transcription. (e.g. 'BaseEn')
-    #[arg(short, long, value_enum, default_value = "base-en")]
+    #[arg(short, long, value_enum, default_value = "base-en-q51")]
     pub model: Model,
 
     /// The duration (in ms) to hold the shortcut key(s) to start recording audio. (e.g. 200)
@@ -90,14 +90,7 @@ impl Model {
 fn parse_shortcut(s: &str) -> Result<Keycode, String> {
     // This is called for each shortcut key
     Keycode::from_str(s).map_err(|_| format!("Invalid key: {}", s))
-        
-    // // Ok(s.split('+')
-    // //     .map(|key| Keycode::from_str(key).map_err(|_| format!("Invalid key: {}", key)))
-    // //     .collect::<Result<Vec<Keycode>, String>>()?)
-    // 
-    // Ok(s.split('+')
-    //     .map(|key| key.to_string())
-    //     .collect::<Vec<String>>())
+
     
 }
 fn parse_duration(s: &str) -> Result<Duration, String> {

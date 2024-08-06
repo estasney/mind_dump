@@ -1,26 +1,30 @@
 use device_query::Keycode;
 use std::time::Duration;
-use termion::color;
+use crossterm::{cursor};
+use crossterm::style::{Attribute, Color, SetForegroundColor};
+use crossterm::terminal::{Clear, ClearType};
 
 pub fn preamble_cli(shortcut: Vec<Keycode>, hold_duration: Duration) {
     print!(
-        "Press and hold {}{}{:?}{}",
-        termion::style::Bold,
-        termion::color::Fg(color::Green),
+        "Press and hold {}{}{:?}{}{}",
+        Attribute::Bold,
+        SetForegroundColor(Color::Green),
         shortcut
             .iter()
             .map(|key| key.to_string())
             .collect::<Vec<String>>()
             .join(" + "),
-        termion::style::Reset
+        SetForegroundColor(Color::Reset),
+        Attribute::Reset
     );
+
 
     if hold_duration.as_millis() > 0 {
         println!(
             " for at least {}{}ms{}",
-            termion::style::Bold,
+            Attribute::Bold,
             hold_duration.as_millis(),
-            termion::style::Reset
+            Attribute::Reset
         );
     } else {
         println!(" to start recording audio");
@@ -30,7 +34,7 @@ pub fn preamble_cli(shortcut: Vec<Keycode>, hold_duration: Duration) {
 pub fn print_transcribing() {
     println!(
         "{}{}Transcribing audio",
-        termion::cursor::Up(1),
-        termion::clear::CurrentLine
+        cursor::MoveUp(1),
+        Clear(ClearType::CurrentLine)
     );
 }
