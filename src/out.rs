@@ -4,7 +4,7 @@ use crossterm::{cursor};
 use crossterm::style::{Attribute, Color, SetForegroundColor};
 use crossterm::terminal::{Clear, ClearType};
 
-pub fn preamble_cli(shortcut: Vec<Keycode>, hold_duration: Duration) {
+pub fn preamble_cli(shortcut: &Vec<Keycode>, hold_duration: Duration) {
     print!(
         "Press and hold {}{}{:?}{}{}",
         Attribute::Bold,

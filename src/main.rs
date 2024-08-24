@@ -56,7 +56,7 @@ fn main() {
     let mut clipboard = Clipboard::new().unwrap();
     let mut active = false;
     let mut capture_handle: Option<thread::JoinHandle<()>> = None;
-    out::preamble_cli(shortcut, args.hold_duration);
+    out::preamble_cli(&shortcut, args.hold_duration);
 
     loop {
         let key_pressed = &key_monitor.key_tick();
