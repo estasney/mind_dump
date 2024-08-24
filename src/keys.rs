@@ -30,7 +30,7 @@ impl KeyHandler {
         // Internally, called when we have a non-zero duration
         let key_pressed = is_shortcut_key_pressed(&self.device_state, &self.listen_keys);
         let now = Instant::now();
-        return match (key_pressed, self.key_pressed_time, self.key_held) {
+        match (key_pressed, self.key_pressed_time, self.key_held) {
             (false, Some(_), true) => {
                 // Key released after being held
                 self.key_pressed_time = None;
@@ -57,13 +57,13 @@ impl KeyHandler {
             }
 
             _ => false,
-        };
+        }
     }
 
     fn key_untimed_tick(&mut self) -> bool {
         // Internally, called when we have a zero duration
         let key_pressed = is_shortcut_key_pressed(&self.device_state, &self.listen_keys);
-        return match (key_pressed, self.key_held) {
+        match (key_pressed, self.key_held) {
             (false, true) => {
                 // Key released after being held
                 self.key_held = false;
@@ -77,7 +77,7 @@ impl KeyHandler {
             }
 
             _ => false,
-        };
+        }
     }
 
     pub fn key_tick(&mut self) -> bool {
@@ -85,9 +85,9 @@ impl KeyHandler {
         // We will return true if the key is pressed and held, otherwise false
         if self.hold_time.as_millis() == 0 {
             // return is_shortcut_key_pressed(&self.device_state, &self.listen_keys);
-            return self.key_timed_tick();
+            self.key_timed_tick()
         } else {
-            return self.key_untimed_tick();
+            self.key_untimed_tick()
         }
     }
 }
