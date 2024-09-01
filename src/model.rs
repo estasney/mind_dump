@@ -7,10 +7,12 @@ use whisper_rs::{WhisperContext, WhisperContextParameters};
 
 use crate::arg_parser::Model;
 
+
 pub struct WhisperModel {
     pub model: Model,
     _context: Option<WhisperContext>,
 }
+
 
 impl WhisperModel {
     pub fn new(model: Model) -> Self {
@@ -59,15 +61,12 @@ impl WhisperModel {
             model_preset: self.dtw_preset(),
         };
 
-        match self.exists() {
-            false => {
-                println!(
-                    "Model {:?} not found, downloading...",
-                    self.model.file_name()
-                );
-                self.download();
-            }
-            _ => {}
+        if !self.exists() {
+            println!(
+                "Model {:?} not found, downloading...",
+                self.model.file_name()
+            );
+            self.download();
         }
 
         let ctx =
@@ -94,4 +93,10 @@ impl WhisperModel {
     }
     
     
+}
+
+impl Default for WhisperModel {
+    fn default() -> Self {
+        WhisperModel::new(Model::BaseEnQ51)
+    }
 }

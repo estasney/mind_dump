@@ -1,5 +1,4 @@
 use std::path::PathBuf;
-use clap;
 use device_query::Keycode;
 use std::str::FromStr;
 use std::time::Duration;
@@ -7,7 +6,7 @@ use clap::Parser;
 use dirs::data_local_dir;
 use crate::{APP_NAME, MODELS_FOLDER};
 
-#[derive(Parser, Debug)]
+#[derive(Parser, Debug)]                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        
 #[command()]
 pub struct Args {
     /// Keyboard shortcut key to start recording audio
@@ -19,7 +18,7 @@ pub struct Args {
     pub model: Model,
 
     /// The duration (in ms) to hold the shortcut key(s) to start recording audio. (e.g. 200)
-    #[arg(long, default_value = "0", value_parser=parse_duration)]
+    #[arg(long, default_value = "200", value_parser=parse_duration)]
     pub hold_duration: Duration,
 }
 

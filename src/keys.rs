@@ -1,93 +1,82 @@
-use std::time::{Duration, Instant};
 
 use device_query::{DeviceQuery, DeviceState, Keycode};
+use std::io::Write;
+use std::{io, thread, time};
 
-pub fn is_shortcut_key_pressed(state: &DeviceState, shortcut_keys: &Vec<Keycode>) -> bool {
-    let keys: Vec<Keycode> = state.get_keys();
+fn is_shortcut_key_pressed(state: &DeviceState, shortcut_keys: &[Keycode]) -> bool {
+    // TODO Use sets
+    let keys = state.get_keys();
     shortcut_keys.iter().all(|key| keys.contains(key))
 }
 
-pub struct KeyHandler {
-    key_pressed_time: Option<Instant>,
-    key_held: bool,
-    listen_keys: Vec<Keycode>,
-    hold_time: Duration,
-    device_state: DeviceState,
+pub fn listen_for_start(
+    listen_keys: &[Keycode],
+    hold_time: time::Duration,
+) -> thread::JoinHandle<io::Result<()>> {
+    let listen_keys = listen_keys.to_vec();
+
+    if hold_time.as_millis() == 0 {
+        return thread::spawn(move || {
+            let device_state = DeviceState::new();
+            loop {
+                let is_key_pressed = is_shortcut_key_pressed(&device_state, &listen_keys);
+                if is_key_pressed {
+                    break;
+                }
+                thread::sleep(time::Duration::from_millis(20));
+            }
+            Ok(())
+        });
+    }
+
+    let dot_time = hold_time.as_millis() as u64 / 3;
+
+    thread::spawn(move || {
+        let mut key_pressed_time: Option<time::Instant> = None;
+        let device_state = DeviceState::new();
+        loop {
+            let is_key_pressed = is_shortcut_key_pressed(&device_state, &listen_keys);
+            match (is_key_pressed, key_pressed_time) {
+                (false, _) => {
+                    // Nothing to do
+                }
+                (true, None) => {
+                    // Mark the time the key was pressed
+                    key_pressed_time = Some(std::time::Instant::now());
+                    print!("Continue holding to start recording");
+                    io::stdout().flush().unwrap();
+                }
+                (true, Some(t)) if (std::time::Instant::now() - t) >= hold_time => break,
+                _ => {
+                    print!(".");
+                    io::stdout().flush().unwrap();
+                    thread::sleep(std::time::Duration::from_millis(dot_time));
+                }
+            }
+        }
+
+        // Done listening now return OK
+        println!();
+        io::stdout().flush().unwrap();
+        Ok(())
+    })
 }
 
-impl KeyHandler {
-    pub fn new(listen_keys: Vec<Keycode>, hold_time: Duration) -> Self {
-        KeyHandler {
-            key_pressed_time: None,
-            key_held: false,
-            device_state: DeviceState::new(),
-            listen_keys,
-            hold_time,
+pub fn start_key_release_thread(listen_keys: &[Keycode]) -> thread::JoinHandle<io::Result<()>> {
+    // This will get passed to audio capture thread
+    let listen_keys = listen_keys.to_vec();
+    thread::spawn(move || {
+        let device_state = DeviceState::new();
+        loop {
+            let is_key_pressed = is_shortcut_key_pressed(&device_state, &listen_keys);
+            if is_key_pressed {
+                thread::sleep(time::Duration::from_millis(10));
+            } else {
+                break;
+            }
         }
-    }
 
-    fn key_timed_tick(&mut self) -> bool {
-        // Internally, called when we have a non-zero duration
-        let key_pressed = is_shortcut_key_pressed(&self.device_state, &self.listen_keys);
-        let now = Instant::now();
-        match (key_pressed, self.key_pressed_time, self.key_held) {
-            (false, Some(_), true) => {
-                // Key released after being held
-                self.key_pressed_time = None;
-                self.key_held = false;
-
-                false
-            }
-            (false, Some(t), false) if (now - t) < self.hold_time => {
-                // Key released without being held
-                self.key_pressed_time = None;
-
-                false
-            }
-            (true, None, false) => {
-                // Key pressed for the first time
-                self.key_pressed_time = Some(now);
-
-                false
-            }
-            (true, Some(t), _) if (now - t) >= self.hold_time => {
-                // Key held for the required duration
-                self.key_held = true;
-                true
-            }
-
-            _ => false,
-        }
-    }
-
-    fn key_untimed_tick(&mut self) -> bool {
-        // Internally, called when we have a zero duration
-        let key_pressed = is_shortcut_key_pressed(&self.device_state, &self.listen_keys);
-        match (key_pressed, self.key_held) {
-            (false, true) => {
-                // Key released after being held
-                self.key_held = false;
-                false
-            }
-
-            (true, _) => {
-                // Key pressed for the first time
-                self.key_held = true;
-                true
-            }
-
-            _ => false,
-        }
-    }
-
-    pub fn key_tick(&mut self) -> bool {
-        // Called when we want to update the state of the key handler
-        // We will return true if the key is pressed and held, otherwise false
-        if self.hold_time.as_millis() == 0 {
-            // return is_shortcut_key_pressed(&self.device_state, &self.listen_keys);
-            self.key_timed_tick()
-        } else {
-            self.key_untimed_tick()
-        }
-    }
+        // Done listening now return OK
+        Ok(())
+    })
 }
