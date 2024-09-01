@@ -72,7 +72,8 @@ fn main() {
         capture_handle.join().unwrap().unwrap();
 
         // Block for transcribe thread to finish
-        let transcript = transcribe_tx.recv().unwrap();
+        let transcript = transcribe_tx.recv().expect("Failed to receive transcript");
+        println!("{}", transcript);
         
         // Wait for transcribe thread
         transcribe_handle.join().unwrap().unwrap();

@@ -4,10 +4,17 @@ use std::sync::mpsc::Receiver;
 use std::sync::{mpsc, Arc, Mutex};
 use std::{io, thread};
 
+
+use crate::out;
+
 type CaptureReceiver = Receiver<Vec<f32>>;
 type CaptureStopSignal = Arc<Mutex<bool>>;
 type CaptureThreadHandle = thread::JoinHandle<io::Result<()>>;
 type CaptureThread = (CaptureReceiver, CaptureStopSignal, CaptureThreadHandle);
+
+const SAMPLE_RATE: u32 = 16000;
+
+
 
 pub fn start_capture_thread() -> CaptureThread {
     let stop_signal: Arc<Mutex<bool>> = Arc::new(Mutex::new(false));
@@ -18,19 +25,21 @@ pub fn start_capture_thread() -> CaptureThread {
         .expect("No input device available");
     let config = cpal::StreamConfig {
         channels: 1,
-        sample_rate: cpal::SampleRate(16000),
+        sample_rate: cpal::SampleRate(SAMPLE_RATE),
         buffer_size: cpal::BufferSize::Default,
     };
     let tx_clone = tx.clone();
     let stop_clone = stop_signal.clone();
     
     let handle = thread::spawn(move || {
+        let mut meter = out::Meter::new();
         let capture_buffer= Arc::new(Mutex::new(Vec::new()));
         let capture_clone = capture_buffer.clone();
         let stream = device
             .build_input_stream(
                 &config,
                 move |data: &[f32], _: &cpal::InputCallbackInfo| {
+                    meter.update();
                     let capture_clone = capture_clone.clone();
                     let mut buffer = capture_clone.lock().unwrap();
                     buffer.extend_from_slice(data);
@@ -41,8 +50,7 @@ pub fn start_capture_thread() -> CaptureThread {
                 None,
             )
             .expect("Failed to build input stream");
-
-        println!("Starting audio capture");
+        
         stream.play().expect("Failed to pause the audio stream");
 
         loop {
@@ -62,3 +70,4 @@ pub fn start_capture_thread() -> CaptureThread {
 
     (rx, stop_signal, handle)
 }
+

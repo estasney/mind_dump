@@ -49,7 +49,7 @@ pub fn start_transcribe_thread(
         
         match state.full(params, &audio_data[..]) {
             Ok(_) => {
-                println!("Model run successfully");
+                
             }
             Err(e) => {
                 eprintln!("Failed to run model: {:?}", e);
