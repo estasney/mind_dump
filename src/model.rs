@@ -15,7 +15,14 @@ pub struct WhisperModel {
 
 
 impl WhisperModel {
-    pub fn new(model: Model) -> Self {
+    pub fn new() -> Self {
+        WhisperModel {
+            model: Model::BaseEnQ51,
+            _context: None,
+        }
+    }
+    
+    pub fn with_model(model: Model) -> Self {
         WhisperModel {
             model,
             _context: None,
@@ -55,7 +62,7 @@ impl WhisperModel {
         self.file_path().exists()
     }
 
-    pub fn load(&mut self) {
+    pub fn load(mut self) -> Self{
         let mut context_param = WhisperContextParameters::default();
         context_param.dtw_parameters.mode = whisper_rs::DtwMode::ModelPreset {
             model_preset: self.dtw_preset(),
@@ -74,6 +81,8 @@ impl WhisperModel {
                 .expect("Failed to load model");
 
         self._context = Some(ctx);
+        self
+        
     }
 
     pub fn context(&self) -> &WhisperContext {
@@ -97,6 +106,6 @@ impl WhisperModel {
 
 impl Default for WhisperModel {
     fn default() -> Self {
-        WhisperModel::new(Model::BaseEnQ51)
+        WhisperModel::new()
     }
 }

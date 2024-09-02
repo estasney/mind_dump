@@ -5,7 +5,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::{io, thread};
 
 
-use crate::out;
+use crate::out::Meter;
 
 type CaptureReceiver = Receiver<Vec<f32>>;
 type CaptureStopSignal = Arc<Mutex<bool>>;
@@ -32,17 +32,19 @@ pub fn start_capture_thread() -> CaptureThread {
     let stop_clone = stop_signal.clone();
     
     let handle = thread::spawn(move || {
-        let mut meter = out::Meter::new();
+        let meter = Arc::new(Mutex::new(Meter::with_sample_rate(SAMPLE_RATE as f32)));
+        let meter_clone = Arc::clone(&meter);
         let capture_buffer= Arc::new(Mutex::new(Vec::new()));
         let capture_clone = capture_buffer.clone();
+        
         let stream = device
             .build_input_stream(
                 &config,
                 move |data: &[f32], _: &cpal::InputCallbackInfo| {
-                    meter.update();
-                    let capture_clone = capture_clone.clone();
-                    let mut buffer = capture_clone.lock().unwrap();
-                    buffer.extend_from_slice(data);
+                    let capture_clone = Arc::clone(&capture_clone);
+                    let meter_clone = Arc::clone(&meter);
+                    capture_clone.lock().unwrap().extend_from_slice(data);
+                    meter_clone.lock().unwrap().add_samples(data);
                 },
                 |err| {
                     panic!("An error occurred on the input audio stream: {}", err);
@@ -52,7 +54,7 @@ pub fn start_capture_thread() -> CaptureThread {
             .expect("Failed to build input stream");
         
         stream.play().expect("Failed to pause the audio stream");
-
+        
         loop {
             
             let is_stopped = {*stop_clone.lock().unwrap()};
@@ -63,8 +65,10 @@ pub fn start_capture_thread() -> CaptureThread {
                 }
                 break;
             }
+            meter_clone.lock().unwrap().update().display();
             thread::sleep(std::time::Duration::from_millis(50));
         }
+        meter_clone.lock().unwrap().clear_output();
         Ok(())
     });
 

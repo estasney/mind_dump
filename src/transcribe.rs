@@ -6,7 +6,6 @@ use std::sync::{mpsc, Arc};
 use std::{io, thread};
 use whisper_rs::{FullParams, SamplingStrategy};
 
-
 lazy_static! {
     static ref STOP_WORDS: HashSet<&'static str> = {
         let mut sw = HashSet::new();
@@ -29,7 +28,11 @@ pub fn start_transcribe_thread(
 
         // Create a params object for running the model.
         // The number of past samples to consider defaults to 0.
-        let params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+        let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+        params.set_no_timestamps(true);
+        params.set_suppress_non_speech_tokens(true);
+                
+
         let audio_data = {
             if let Ok(data) = capture_rx.recv() {
                 if data.is_empty() {
@@ -46,19 +49,18 @@ pub fn start_transcribe_thread(
                 ));
             }
         };
-        
-        match state.full(params, &audio_data[..]) {
-            Ok(_) => {
-                
-            }
-            Err(e) => {
-                eprintln!("Failed to run model: {:?}", e);
+
+        match state.full(params, &audio_data.as_slice()) {
+            Ok(_) => {}
+            Err(_) => {
                 return Err(io::Error::new(io::ErrorKind::Other, "Failed to run model"));
             }
         }
 
         // Iterate through the segments of the transcript.
-        let num_segments = state.full_n_segments().expect("Failed to get number of segments");
+        let num_segments = state
+            .full_n_segments()
+            .expect("Failed to get number of segments");
 
         let segments = (0..num_segments)
             .map(|i| {
@@ -66,7 +68,6 @@ pub fn start_transcribe_thread(
                     .full_get_segment_text(i)
                     .expect("failed to get segment")
             })
-            .filter(|word| !STOP_WORDS.contains(word.as_str()))
             .collect::<Vec<String>>();
         if segments.is_empty() {
             return Err(io::Error::new(
@@ -74,23 +75,16 @@ pub fn start_transcribe_thread(
                 "No segments found in the transcript",
             ));
         };
+
+        let transcript = segments
+            .iter()
+            .map(|chunk| chunk.trim().to_string())
+            .collect::<Vec<String>>();
         
-      let transcript = segments.iter().filter_map(|chunk| {
-            let chunk = chunk.trim();
-            if !STOP_WORDS.contains(chunk) {
-                Some(chunk.trim())
-            } else {
-                None
-            }
-        }).collect::<Vec<&str>>().join(" ");
-        
-        
-        transcript_tx
-            .send(transcript)
-            .expect("Failed to send transcript to main thread");
+        for segment in transcript {
+            transcript_tx.send(segment).unwrap()
+        }
         Ok(())
     });
     (transcript_rx, handle)
 }
-        
-

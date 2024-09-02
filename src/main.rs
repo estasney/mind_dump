@@ -34,9 +34,10 @@ fn setup_model(model: Model) -> WhisperModel {
     .iter()
     .collect();
     fs::create_dir_all(model_dir).expect("Failed to create model directory");
-    let mut whisper_model = WhisperModel::new(model);
-    whisper_model.load();
-    whisper_model
+    WhisperModel::with_model(model).load()
+    
+    
+    
 }
 
 fn main() {
@@ -58,7 +59,7 @@ fn main() {
         let (capture_rx, stop_signal, capture_handle) = capture::start_capture_thread();
         // Start the transcribe thread
         let (transcribe_tx, transcribe_handle) =
-            transcribe::start_transcribe_thread(capture_rx, whisper_model.clone());
+            transcribe::start_transcribe_thread(capture_rx, Arc::clone(&whisper_model));
 
         let release_handle = keys::start_key_release_thread(&shortcut);
         release_handle.join().unwrap().unwrap();
@@ -71,9 +72,9 @@ fn main() {
         // Wait for capture thread to finish
         capture_handle.join().unwrap().unwrap();
 
-        // Block for transcribe thread to finish
-        let transcript = transcribe_tx.recv().expect("Failed to receive transcript");
-        println!("{}", transcript);
+        for segment in transcribe_tx.iter() {
+            println!("{}", segment);
+        }
         
         // Wait for transcribe thread
         transcribe_handle.join().unwrap().unwrap();
