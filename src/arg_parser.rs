@@ -14,7 +14,7 @@ pub struct Args {
     pub shortcut: Vec<Keycode>,
 
     /// Which whisper model to use for transcription. (e.g. 'BaseEn')
-    #[arg(short, long, value_enum, default_value = "base-en-q51")]
+    #[arg(short, long, value_enum, default_value = "base-en")]
     pub model: Model,
 
     /// The duration (in ms) to hold the shortcut key(s) to start recording audio. (e.g. 200)
