@@ -73,7 +73,9 @@ fn main() {
         }
 
         // Wait for transcribe thread
-        transcribe_handle.join().unwrap().unwrap();
+        transcribe_handle.join().unwrap().unwrap_or_else(|e| {
+            eprintln!("Error: {}", e);
+        });
 
         {
             let mut lock = stop_signal.lock().unwrap();
