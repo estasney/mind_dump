@@ -1,12 +1,12 @@
-use std::path::PathBuf;
+use crate::{APP_NAME, MODELS_FOLDER};
+use clap::Parser;
 use device_query::Keycode;
+use dirs::data_local_dir;
+use std::path::PathBuf;
 use std::str::FromStr;
 use std::time::Duration;
-use clap::Parser;
-use dirs::data_local_dir;
-use crate::{APP_NAME, MODELS_FOLDER};
 
-#[derive(Parser, Debug)]                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        
+#[derive(Parser, Debug)]
 #[command()]
 pub struct Args {
     /// Keyboard shortcut key to start recording audio
@@ -81,7 +81,8 @@ impl Model {
             APP_NAME,
             MODELS_FOLDER,
             self.file_name(),
-        ].iter()
+        ]
+        .iter()
         .collect()
     }
 }
@@ -89,8 +90,6 @@ impl Model {
 fn parse_shortcut(s: &str) -> Result<Keycode, String> {
     // This is called for each shortcut key
     Keycode::from_str(s).map_err(|_| format!("Invalid key: {}", s))
-
-    
 }
 fn parse_duration(s: &str) -> Result<Duration, String> {
     s.parse::<u64>()

@@ -7,12 +7,10 @@ use whisper_rs::{WhisperContext, WhisperContextParameters};
 
 use crate::arg_parser::Model;
 
-
 pub struct WhisperModel {
     pub model: Model,
     _context: Option<WhisperContext>,
 }
-
 
 impl WhisperModel {
     pub fn new() -> Self {
@@ -21,7 +19,7 @@ impl WhisperModel {
             _context: None,
         }
     }
-    
+
     pub fn with_model(model: Model) -> Self {
         WhisperModel {
             model,
@@ -62,7 +60,7 @@ impl WhisperModel {
         self.file_path().exists()
     }
 
-    pub fn load(mut self) -> Self{
+    pub fn load(mut self) -> Self {
         let mut context_param = WhisperContextParameters::default();
         context_param.dtw_parameters.mode = whisper_rs::DtwMode::ModelPreset {
             model_preset: self.dtw_preset(),
@@ -82,7 +80,6 @@ impl WhisperModel {
 
         self._context = Some(ctx);
         self
-        
     }
 
     pub fn context(&self) -> &WhisperContext {
@@ -100,8 +97,6 @@ impl WhisperModel {
         copy(&mut response.bytes().unwrap().as_ref(), &mut des).unwrap();
         println!("Model {:?} downloaded successfully", self.model.file_name());
     }
-    
-    
 }
 
 impl Default for WhisperModel {

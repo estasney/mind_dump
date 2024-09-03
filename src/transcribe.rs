@@ -1,19 +1,8 @@
 use crate::model::WhisperModel;
-use lazy_static::lazy_static;
-use std::collections::HashSet;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{mpsc, Arc};
 use std::{io, thread};
 use whisper_rs::{FullParams, SamplingStrategy};
-
-lazy_static! {
-    static ref STOP_WORDS: HashSet<&'static str> = {
-        let mut sw = HashSet::new();
-        sw.insert("[BLANK_AUDIO]");
-        sw.insert("[Silence]");
-        sw
-    };
-}
 
 pub fn start_transcribe_thread(
     capture_rx: Receiver<Vec<f32>>,
@@ -31,7 +20,6 @@ pub fn start_transcribe_thread(
         let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
         params.set_no_timestamps(true);
         params.set_suppress_non_speech_tokens(true);
-                
 
         let audio_data = {
             if let Ok(data) = capture_rx.recv() {
@@ -80,7 +68,7 @@ pub fn start_transcribe_thread(
             .iter()
             .map(|chunk| chunk.trim().to_string())
             .collect::<Vec<String>>();
-        
+
         for segment in transcript {
             transcript_tx.send(segment).unwrap()
         }

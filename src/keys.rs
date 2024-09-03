@@ -1,4 +1,3 @@
-
 use device_query::{DeviceQuery, DeviceState, Keycode};
 use std::io::Write;
 use std::{io, thread, time};

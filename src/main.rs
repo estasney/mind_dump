@@ -5,7 +5,6 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 use whisper_rs::install_whisper_log_trampoline;
-
 use arg_parser::Args;
 
 use crate::arg_parser::Model;
@@ -16,6 +15,7 @@ mod capture;
 mod arg_parser;
 
 mod keys;
+mod meter;
 mod model;
 mod out;
 mod transcribe;
@@ -24,7 +24,7 @@ pub const APP_NAME: &str = "mind_dump";
 pub const MODELS_FOLDER: &str = "models";
 
 fn setup_model(model: Model) -> WhisperModel {
-    // Silences the whisper-rs logs
+    // Silences the whisper.cpp logs
     install_whisper_log_trampoline();
     let model_dir: PathBuf = [
         data_local_dir().unwrap().as_path(),
@@ -35,9 +35,6 @@ fn setup_model(model: Model) -> WhisperModel {
     .collect();
     fs::create_dir_all(model_dir).expect("Failed to create model directory");
     WhisperModel::with_model(model).load()
-    
-    
-    
 }
 
 fn main() {
@@ -53,7 +50,6 @@ fn main() {
         // Spawn a thread to listen for the shortcut key being pressed. Wait for recv
         let pressed_handle = keys::listen_for_start(&shortcut, args.hold_duration);
         pressed_handle.join().unwrap().unwrap();
-        
 
         // Start the capture thread
         let (capture_rx, stop_signal, capture_handle) = capture::start_capture_thread();
@@ -75,7 +71,7 @@ fn main() {
         for segment in transcribe_tx.iter() {
             println!("{}", segment);
         }
-        
+
         // Wait for transcribe thread
         transcribe_handle.join().unwrap().unwrap();
 
