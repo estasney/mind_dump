@@ -43,7 +43,7 @@ fn main() {
     let model = args.model;
     let whisper_model = Arc::new(setup_model(model));
 
-    let _clipboard = Clipboard::new().unwrap();
+    let mut clipboard = Clipboard::new().unwrap();
     out::preamble_cli(&shortcut, args.hold_duration);
 
     loop {
@@ -68,8 +68,14 @@ fn main() {
         // Wait for capture thread to finish
         capture_handle.join().unwrap().unwrap();
 
+        let mut segments = Vec::new();
+
         for segment in transcribe_tx.iter() {
             println!("{}", segment);
+            segments.push(segment);
+        }
+        if !segments.is_empty() {
+            clipboard.set_text(segments.join("\n")).unwrap();
         }
 
         // Wait for transcribe thread
