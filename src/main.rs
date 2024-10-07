@@ -102,6 +102,7 @@ fn run_cli(args: Args) {
 
 #[cfg(feature = "gui")]
 fn run_gui(_args: Args) -> eframe::Result {
+    install_whisper_log_trampoline();
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([370.0, 600.0])
