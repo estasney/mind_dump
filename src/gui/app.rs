@@ -1,0 +1,69 @@
+use crate::gui::{model_combo, MindDumpApp};
+use eframe::emath::Vec2b;
+use egui::{Context, ScrollArea, Style};
+
+
+impl eframe::App for MindDumpApp {
+    fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        let mut select_model_index = None;
+
+        egui::TopBottomPanel::top("top_panel").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                egui::Grid::new("model-grid")
+                    .num_columns(2)
+                    .spacing([40.0, 4.0])
+                    .show(ui, |ui| {
+                        ui.label("Model:");
+                        egui::ComboBox::from_id_source("Model")
+                            .selected_text(self.model_file().display_name())
+                            .show_ui(ui, |ui| {
+                                for (index, model_file) in self.model_files.iter().enumerate() {
+                                    let is_selected = self.model_file_index == index;
+                                    let layout_job = model_combo::model_combo_option(model_file);
+                                    if ui.selectable_label(is_selected, layout_job).clicked() {
+                                        select_model_index = Some(index);
+                                    }
+                                }
+                            });
+                    });
+            });
+        });
+
+        egui::TopBottomPanel::bottom("bottom_panel").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                if self.is_recording {
+                    if ui.button("Stop recording").clicked() {
+                        self.stop_recording();
+                    }
+                    self.fft_display
+                        .display(ui, self.bands.lock().unwrap().clone());
+                    ui.ctx().request_repaint();
+                } else {
+                    if ui.button("Start recording").clicked() {
+                        self.start_recording();
+                    }
+                }
+            });
+        });
+
+        let mut transcript_style = Style::default();
+        transcript_style.spacing.item_spacing = egui::vec2(0.0, 0.0);
+
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ScrollArea::vertical()
+                .auto_shrink(Vec2b::new(false, true))
+                .show(ui, |ui| {
+                    for transcript in self.transcriptions.iter_mut() {
+                        let response = transcript.display(ui);
+                        if response.clicked() {
+                            transcript.copy_text();
+                        }
+                    }
+                });
+        });
+
+        if let Some(index) = select_model_index {
+            self.set_model_file(index);
+        }
+    }
+}

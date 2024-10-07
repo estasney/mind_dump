@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use reqwest::blocking::get;
 use whisper_rs::{WhisperContext, WhisperContextParameters};
 
-use crate::arg_parser::Model;
+use crate::model::model::Model;
 
 pub struct WhisperModel {
     pub model: Model,

@@ -3,7 +3,7 @@ pub struct MelFilterBankParams {
     f_min: usize,
     f_max: usize,
     sample_rate: usize,
-    fft_size: usize,
+    pub(crate) fft_size: usize,
 }
 
 impl MelFilterBankParams {
@@ -59,7 +59,7 @@ impl MelFilterBank {
         Self::default()
     }
 
-    pub fn with_params(params: MelFilterBankParams) -> Self {
+    pub fn with_params(params: &MelFilterBankParams) -> Self {
         let filters = MelFilterBank::create_mel_filter_bank(
             params.n_mels,
             params.fft_size,

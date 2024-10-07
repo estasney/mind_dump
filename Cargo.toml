@@ -3,6 +3,9 @@ name = "mind_dump"
 version = "0.1.0"
 edition = "2021"
 
+[package.metadata]
+include = ["assets/fonts/*"]
+
 [dependencies]
 clap = { version = "4.5.16", features = ["derive", "env", "wrap_help"] }
 device_query = "2.1.0"
@@ -15,3 +18,14 @@ dirs = "5.0.1"
 reqwest = { version = "0.12.7", features = ["blocking"] }
 crossterm = "0.28.1"
 rustfft = "6.2.0"
+egui = {version = "0.29.1", optional = true}
+eframe = {version = "0.29.1", optional = true}
+enum-iter-derive = {path = "src/enum-iter-derive"}
+lazy_static = "1.5.0"
+include_dir = "0.7.4"
+
+
+
+[features]
+default = ["gui"]
+gui = ["dep:egui", "dep:eframe"]

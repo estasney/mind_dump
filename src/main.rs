@@ -1,14 +1,11 @@
 use arboard::Clipboard;
-use clap::Parser;
-use dirs::data_local_dir;
-use std::fs;
-use std::path::PathBuf;
-use std::sync::Arc;
-use whisper_rs::install_whisper_log_trampoline;
 use arg_parser::Args;
-
-use crate::arg_parser::Model;
-use crate::model::WhisperModel;
+use clap::Parser;
+use std::fs;
+use std::sync::{Arc, Mutex};
+use whisper_rs::install_whisper_log_trampoline;
+use crate::meter::{CliDisplay, FftMeter, FftMeterDisplay};
+use crate::model::{Model, WhisperModel, MODELDIR};
 
 mod capture;
 
@@ -16,29 +13,23 @@ mod arg_parser;
 
 mod keys;
 mod meter;
+
+mod gui;
 mod model;
 mod out;
 mod transcribe;
 
 pub const APP_NAME: &str = "mind_dump";
-pub const MODELS_FOLDER: &str = "models";
 
 fn setup_model(model: Model) -> WhisperModel {
     // Silences the whisper.cpp logs
     install_whisper_log_trampoline();
-    let model_dir: PathBuf = [
-        data_local_dir().unwrap().as_path(),
-        APP_NAME.as_ref(),
-        MODELS_FOLDER.as_ref(),
-    ]
-    .iter()
-    .collect();
+    let model_dir = MODELDIR.as_path();
     fs::create_dir_all(model_dir).expect("Failed to create model directory");
     WhisperModel::with_model(model).load()
 }
 
-fn main() {
-    let args = Args::parse();
+fn run_cli(args: Args) {
     let shortcut = args.shortcut;
     let model = args.model;
     let whisper_model = Arc::new(setup_model(model));
@@ -52,9 +43,27 @@ fn main() {
         pressed_handle.join().unwrap().unwrap();
 
         // Start the capture thread
-        let (capture_rx, stop_signal, capture_handle) = capture::start_capture_thread();
+        let meter = Arc::new(Mutex::new(FftMeter::default()));
+        let meter_clone = Arc::clone(&meter);
+        let meter_callback = move |samples: &[f32]| {
+            meter_clone.lock().unwrap().add_samples(samples);
+        };
+        
+        let display = Arc::new(CliDisplay::default());
+        let display_clone = Arc::clone(&display);
+        
+        let display_callback = move || {
+            let display = Arc::clone(&display);
+            let fft_result = {
+                let mut meter_locked = meter.lock().unwrap();
+                meter_locked.get_fft(display.n_bands)
+            };
+            display.display(fft_result);
+        };
+        
+        let (capture_rx, stop_signal, capture_handle) = capture::start_capture_thread(meter_callback, display_callback);
         // Start the transcribe thread
-        let (transcribe_tx, transcribe_handle) =
+        let (transcribe_rx, transcribe_handle) =
             transcribe::start_transcribe_thread(capture_rx, Arc::clone(&whisper_model));
 
         let release_handle = keys::start_key_release_thread(&shortcut);
@@ -67,15 +76,14 @@ fn main() {
         // Capture thread will send captured audio data to transcribe thread
         // Wait for capture thread to finish
         capture_handle.join().unwrap().unwrap();
+        display_clone.clear();
 
-        let mut segments = Vec::new();
+        clipboard.clear().unwrap();
 
-        for segment in transcribe_tx.iter() {
+        for segment in transcribe_rx.iter() {
             println!("{}", segment);
-            segments.push(segment);
-        }
-        if !segments.is_empty() {
-            clipboard.set_text(segments.join("\n")).unwrap();
+            let prev = clipboard.get_text().unwrap();
+            clipboard.set_text(&format!("{}{}", prev, segment)).unwrap();
         }
 
         // Wait for transcribe thread
@@ -88,4 +96,38 @@ fn main() {
             *lock = false;
         }
     }
+}
+
+
+
+#[cfg(feature = "gui")]
+fn run_gui(_args: Args) -> eframe::Result {
+    install_whisper_log_trampoline();
+    let native_options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([370.0, 600.0])
+            .with_min_inner_size([250.0, 400.0]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "Mind Dump",
+        native_options,
+        Box::new(|cc| Ok(Box::new(gui::MindDumpApp::new(cc)))),
+    )
+}
+
+#[cfg(feature = "gui")]
+fn main() {
+    let args = Args::parse();
+    if args.gui {
+        run_gui(args).expect("Failed to run GUI");
+    } else {
+        run_cli(args);
+    }
+}
+
+#[cfg(not(feature = "gui"))]
+fn main() {
+    let args = Args::parse();
+    run_cli(args);
 }
