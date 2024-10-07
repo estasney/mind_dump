@@ -1,17 +1,21 @@
-use std::fs;
-use std::io::{copy, BufWriter};
 use crate::APP_NAME;
 use dirs::data_local_dir;
 use enum_iter_derive::EnumIter;
 use lazy_static::lazy_static;
-use std::path::PathBuf;
 use reqwest::blocking::get;
+use std::fs;
+use std::io::{copy, BufWriter};
+use std::path::PathBuf;
 
 const REPO_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main";
 pub const MODELS_FOLDER: &str = "models";
 
 lazy_static! {
-    pub static ref MODELDIR: PathBuf = data_local_dir().expect("Failed to get local data dir").as_path().join(APP_NAME).join(MODELS_FOLDER);
+    pub static ref MODELDIR: PathBuf = data_local_dir()
+        .expect("Failed to get local data dir")
+        .as_path()
+        .join(APP_NAME)
+        .join(MODELS_FOLDER);
 }
 
 #[derive(Clone, Debug, clap::ValueEnum, PartialEq, EnumIter, Copy)]
@@ -55,15 +59,15 @@ impl ModelFile {
     pub fn display_name(&self) -> &str {
         self.model.display_name()
     }
-    
+
     pub fn url(&self) -> String {
         self.model.url()
     }
-    
+
     pub fn file_path(&self) -> PathBuf {
         self.model.file_path()
     }
-    
+
     pub fn download(self) {
         let model_path = self.file_path();
         if model_path.exists() {
@@ -91,7 +95,6 @@ impl ModelFile {
     //     copy(&mut response.bytes().unwrap().as_ref(), &mut des).unwrap();
     //     println!("Model {:?} downloaded successfully", self.model.file_name());
     // }
-    
 }
 
 impl Default for ModelFile {
@@ -133,9 +136,6 @@ impl Model {
     }
 
     pub fn file_path(&self) -> PathBuf {
-        MODELDIR.join(self.file_name())
-        .iter()
-        .collect()
+        MODELDIR.join(self.file_name()).iter().collect()
     }
 }
-

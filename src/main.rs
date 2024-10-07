@@ -101,7 +101,7 @@ fn run_cli(args: Args) {
 
 
 #[cfg(feature = "gui")]
-fn run_gui(args: Args) -> eframe::Result {
+fn run_gui(_args: Args) -> eframe::Result {
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([370.0, 600.0])

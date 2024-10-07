@@ -1,8 +1,6 @@
-use crate::meter::fft_meter::DEFAULT_N_BANDS;
 use egui::Ui;
 
 pub struct GuiDisplay {
-    n_bands: usize,
     min_height: f32,
     max_height: f32,
     data_min: usize,
@@ -11,14 +9,14 @@ pub struct GuiDisplay {
 
 impl GuiDisplay {
     pub fn new(
-        n_bands: usize,
+        
         min_height: f32,
         max_height: f32,
         data_min: usize,
         data_max: usize,
     ) -> Self {
         Self {
-            n_bands,
+            
             min_height,
             max_height,
             data_min,
@@ -64,6 +62,6 @@ impl GuiDisplay {
 
 impl Default for GuiDisplay {
     fn default() -> Self {
-        GuiDisplay::new(DEFAULT_N_BANDS, 0.0, 10.0, 0, 100)
+        GuiDisplay::new(0.0, 10.0, 0, 100)
     }
 }
