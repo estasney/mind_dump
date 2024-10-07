@@ -1,19 +1,22 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
+
 use std::sync::mpsc::Receiver;
 use std::sync::{mpsc, Arc, Mutex};
 use std::{io, thread};
 
-use crate::meter::Meter;
-
 type CaptureReceiver = Receiver<Vec<f32>>;
 type CaptureStopSignal = Arc<Mutex<bool>>;
 type CaptureThreadHandle = thread::JoinHandle<io::Result<()>>;
-type CaptureThread = (CaptureReceiver, CaptureStopSignal, CaptureThreadHandle);
+pub type CaptureThread = (CaptureReceiver, CaptureStopSignal, CaptureThreadHandle);
 
 const SAMPLE_RATE: u32 = 16000;
 
-pub fn start_capture_thread() -> CaptureThread {
+pub fn start_capture_thread<F, T>(stream_callback: F, mut display_callback: T) -> CaptureThread 
+where 
+    F: Fn(&[f32]) + Send + 'static, 
+    T: FnMut() + Send + 'static
+{
     let stop_signal: Arc<Mutex<bool>> = Arc::new(Mutex::new(false));
     let (tx, rx) = mpsc::channel();
     let host = cpal::default_host();
@@ -29,19 +32,16 @@ pub fn start_capture_thread() -> CaptureThread {
     let stop_clone = stop_signal.clone();
 
     let handle = thread::spawn(move || {
-        let meter = Arc::new(Mutex::new(Meter::with_sample_rate(SAMPLE_RATE as f32)));
-        let meter_clone = Arc::clone(&meter);
         let capture_buffer = Arc::new(Mutex::new(Vec::new()));
         let capture_clone = capture_buffer.clone();
-
         let stream = device
             .build_input_stream(
                 &config,
                 move |data: &[f32], _: &cpal::InputCallbackInfo| {
                     let capture_clone = Arc::clone(&capture_clone);
-                    let meter_clone = Arc::clone(&meter);
                     capture_clone.lock().unwrap().extend_from_slice(data);
-                    meter_clone.lock().unwrap().add_samples(data);
+                    stream_callback(data);
+                    
                 },
                 |err| {
                     panic!("An error occurred on the input audio stream: {}", err);
@@ -61,10 +61,9 @@ pub fn start_capture_thread() -> CaptureThread {
                 }
                 break;
             }
-            meter_clone.lock().unwrap().update().display();
+            display_callback();
             thread::sleep(std::time::Duration::from_millis(50));
         }
-        meter_clone.lock().unwrap().clear_output();
         Ok(())
     });
 

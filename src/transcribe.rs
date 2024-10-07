@@ -4,10 +4,11 @@ use std::sync::{mpsc, Arc};
 use std::{io, thread};
 use whisper_rs::{FullParams, SamplingStrategy};
 
+pub type TranscribeThread = (Receiver<String>, thread::JoinHandle<Result<(), io::Error>>);
 pub fn start_transcribe_thread(
     capture_rx: Receiver<Vec<f32>>,
     model: Arc<WhisperModel>,
-) -> (Receiver<String>, thread::JoinHandle<Result<(), io::Error>>) {
+) -> TranscribeThread {
     let (transcript_tx, transcript_rx): (Sender<String>, Receiver<String>) = mpsc::channel();
     let handle = thread::spawn(move || {
         let mut state = model
