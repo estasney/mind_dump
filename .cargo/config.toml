@@ -1,3 +1,6 @@
+[env]
+LIBCLANG_PATH = "C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\VC\\Tools\\Llvm\\x64\\bin\\libclang.dll"
+
 [alias]
 run-cli = "run"
 run-gui = "run --features gui"
