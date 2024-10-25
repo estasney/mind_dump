@@ -14,7 +14,7 @@ impl eframe::App for MindDumpApp {
                     .spacing([40.0, 4.0])
                     .show(ui, |ui| {
                         ui.label("Model:");
-                        egui::ComboBox::from_id_source("Model")
+                        egui::ComboBox::from_id_salt("Model")
                             .selected_text(self.model_file().display_name())
                             .show_ui(ui, |ui| {
                                 for (index, model_file) in self.model_files.iter().enumerate() {

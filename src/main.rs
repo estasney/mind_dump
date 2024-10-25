@@ -83,7 +83,7 @@ fn run_cli(args: Args) {
         for segment in transcribe_rx.iter() {
             println!("{}", segment);
             let prev = {
-                clipboard.get_text().unwrap_or_else(|e| {
+                clipboard.get_text().unwrap_or_else(|_e| {
                     String::new()
                 })
             };
