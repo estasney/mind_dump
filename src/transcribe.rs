@@ -1,79 +1,31 @@
-use crate::model::WhisperModel;
+use crate::model::Transcriber;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{mpsc, Arc};
 use std::{io, thread};
-use whisper_rs::{FullParams, SamplingStrategy};
 
 pub type TranscribeThread = (Receiver<String>, thread::JoinHandle<Result<(), io::Error>>);
 pub fn start_transcribe_thread(
     capture_rx: Receiver<Vec<f32>>,
-    model: Arc<WhisperModel>,
+    transcriber: Arc<Transcriber>,
 ) -> TranscribeThread {
     let (transcript_tx, transcript_rx): (Sender<String>, Receiver<String>) = mpsc::channel();
     let handle = thread::spawn(move || {
-        let mut state = model
-            .context()
-            .create_state()
-            .expect("Failed to create state from context");
-
-        // Create a params object for running the model.
-        // The number of past samples to consider defaults to 0.
-        let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-        params.set_no_timestamps(true);
-        params.set_suppress_non_speech_tokens(true);
-
-        let audio_data = {
-            if let Ok(data) = capture_rx.recv() {
-                if data.is_empty() {
-                    return Err(io::Error::new(
-                        io::ErrorKind::Other,
-                        "Received empty audio data from capture thread",
-                    ));
-                }
-                data
-            } else {
-                return Err(io::Error::new(
-                    io::ErrorKind::Other,
-                    "Failed to receive audio data from capture thread",
-                ));
-            }
-        };
-
-        match state.full(params, &audio_data.as_slice()) {
-            Ok(_) => {}
-            Err(_) => {
-                return Err(io::Error::new(io::ErrorKind::Other, "Failed to run model"));
-            }
-        }
-
-        // Iterate through the segments of the transcript.
-        let num_segments = state
-            .full_n_segments()
-            .expect("Failed to get number of segments");
-
-        let segments = (0..num_segments)
-            .map(|i| {
-                state
-                    .full_get_segment_text(i)
-                    .expect("failed to get segment")
-            })
-            .collect::<Vec<String>>();
-        if segments.is_empty() {
-            return Err(io::Error::new(
-                io::ErrorKind::Other,
-                "No segments found in the transcript",
+        let audio_data = capture_rx
+            .recv()
+            .map_err(|_| io::Error::other("Failed to receive audio data from capture thread"))?;
+        if audio_data.is_empty() {
+            return Err(io::Error::other(
+                "Received empty audio data from capture thread",
             ));
-        };
-
-        let transcript = segments
-            .iter()
-            .map(|chunk| chunk.trim().to_string())
-            .collect::<Vec<String>>();
-
-        for segment in transcript {
-            transcript_tx.send(segment).unwrap()
         }
-        Ok(())
+
+        let transcript = transcriber.transcribe(&audio_data)?;
+        if transcript.is_empty() {
+            return Err(io::Error::other("No speech found in the recording"));
+        }
+        transcript_tx
+            .send(transcript)
+            .map_err(|_| io::Error::other("Transcript receiver was dropped"))
     });
     (transcript_rx, handle)
 }

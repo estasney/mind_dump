@@ -5,7 +5,7 @@ mod model_combo;
 use crate::{capture, model, transcribe};
 
 use crate::meter::{FftMeter, GuiDisplay, DEFAULT_N_BANDS};
-use crate::model::{ModelFile, WhisperModel};
+use crate::model::{ModelFile, Transcriber};
 use eframe::epaint::FontFamily;
 use egui::{
     Color32, FontData, FontDefinitions
@@ -26,7 +26,7 @@ pub(crate) struct MindDumpApp {
     model_files: Vec<ModelFile>,
     transcriptions: Vec<Transcription>,
     is_recording: bool,
-    whisper_model: Option<Arc<WhisperModel>>,
+    transcriber: Option<Arc<Transcriber>>,
     capture_rx: Option<mpsc::Receiver<Vec<f32>>>,
     stop_signal: Option<Arc<Mutex<bool>>>,
     capture_handle: Option<std::thread::JoinHandle<std::io::Result<()>>>,
@@ -65,7 +65,10 @@ impl MindDumpApp {
     }
     
     fn start_recording(&mut self) {
-        if let Some(whisper_model) = &self.whisper_model {
+        if self.transcriber.is_none() {
+            self.load_transcriber();
+        }
+        if let Some(transcriber) = &self.transcriber {
             self.is_recording = true;
             let meter = Arc::new(Mutex::new(FftMeter::default()));
             let meter_clone = Arc::clone(&meter);
@@ -90,13 +93,22 @@ impl MindDumpApp {
             self.capture_handle = Some(capture_handle);
             let (transcribe_rx, transcribe_handle) = transcribe::start_transcribe_thread(
                 self.capture_rx.take().unwrap(),
-                Arc::clone(whisper_model),
+                Arc::clone(transcriber),
             );
             self.transcribe_handle = Some(transcribe_handle);
             self.transcribe_rx = Some(transcribe_rx);
-        } else {
-            self.set_model_file(0);
-            self.start_recording();
+        }
+    }
+
+    /// Loads the selected model, downloading it first if needed.
+    fn load_transcriber(&mut self) {
+        let model = self.model_file().model;
+        match Transcriber::load(model) {
+            Ok(transcriber) => {
+                self.transcriber = Some(Arc::new(transcriber));
+                self.model_files[self.model_file_index].set_downloaded(true);
+            }
+            Err(error) => eprintln!("Error: {}", error),
         }
     }
 
@@ -131,11 +143,13 @@ impl MindDumpApp {
         }
     }
 
+    /// Selects a model. A model that is not downloaded yet loads when
+    /// recording starts.
     pub fn set_model_file(&mut self, index: usize) {
         self.model_file_index = index;
+        self.transcriber = None;
         if self.model_file().downloaded {
-            let whisper_model = WhisperModel::with_model(self.model_file().model.clone()).load();
-            self.whisper_model = Some(Arc::new(whisper_model));
+            self.load_transcriber();
         }
     }
 }
@@ -143,21 +157,21 @@ impl MindDumpApp {
 impl Default for MindDumpApp {
     fn default() -> Self {
         let model_files = model::scan_model_files();
-        // Our whisper_model is None if no models have been downloaded
-        // Otherwise, it is the first model in the list
-        let whisper_model = model_files.first().and_then(|model_file| {
-            if model_file.downloaded {
-                Some(Arc::new(
-                    WhisperModel::with_model(model_file.model.clone()).load(),
-                ))
-            } else {
-                None
-            }
-        });
+        // The transcriber is None until the first model is downloaded.
+        let transcriber = model_files
+            .first()
+            .filter(|model_file| model_file.downloaded)
+            .and_then(|model_file| match Transcriber::load(model_file.model) {
+                Ok(transcriber) => Some(Arc::new(transcriber)),
+                Err(error) => {
+                    eprintln!("Error: {}", error);
+                    None
+                }
+            });
         Self {
             model_file_index: 0,
             model_files,
-            whisper_model,
+            transcriber,
             transcriptions: Vec::new(),
             is_recording: false,
             stop_signal: None,

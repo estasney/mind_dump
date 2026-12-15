@@ -1,17 +1,44 @@
-# Building on Windows
+# mind_dump
 
-Install msys2 MSYS2:
+Push-to-talk speech-to-text. Hold the shortcut key, speak, and release. The transcript goes to the clipboard.
+
+Speech recognition runs locally through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
+The app downloads a model from Hugging Face the first time you use it.
+
+## Models
+
+| Model | Languages | Notes |
+|---|---|---|
+| `parakeet-tdt-v2` | English | Default. Fast and accurate. Punctuation included. |
+| `parakeet-tdt-v3` | 25 European languages | Multilingual Parakeet. |
+| `moonshine-base-en` | English | Smallest download. |
+| `whisper-base-en` | English | Whisper fallback. |
+| `whisper-small-en` | English | Whisper fallback. |
+
+Select a model with `--model`, for example `--model parakeet-tdt-v3`.
+
+## Releases
+
+GitHub Actions builds Linux and Windows binaries for every pull request.
+When a pull request that changes the app merges, a workflow bumps the version, tags it, and publishes a release.
+Add the label `minor` or `major` to the pull request to choose the level. Without a label, the patch number goes up.
+
+## Building on Linux
+
+Install the audio and X11 development libraries:
 
 ```
-pacman -S --needed base-devel mingw-w64-ucrt-x86_64-toolchain
+sudo apt-get install libasound2-dev libx11-dev libxi-dev libxtst-dev
 ```
 
-Add this to the path:
-```
-C:\msys64\ucrt64\bin
-```
+Then run `cargo build --release`.
 
-Open UCRT64
-```
-pacman --needed -S $MINGW_PACKAGE_PREFIX-{toolchain,make,cmake,rust,clang}
-```
+## Building on Windows
+
+Use the MSVC toolchain (`x86_64-pc-windows-msvc`). The sherpa-onnx prebuilt libraries do not support the GNU toolchain.
+
+1. Install the Visual Studio Build Tools with the "Desktop development with C++" workload.
+2. Install Rust with `rustup`. The default Windows toolchain is MSVC.
+3. Run `cargo build --release`.
+
+The build script downloads the sherpa-onnx static libraries from GitHub.

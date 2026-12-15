@@ -1,11 +1,9 @@
 use arboard::Clipboard;
 use arg_parser::Args;
 use clap::Parser;
-use std::fs;
 use std::sync::{Arc, Mutex};
-use whisper_rs::install_whisper_log_trampoline;
 use crate::meter::{CliDisplay, FftMeter, FftMeterDisplay};
-use crate::model::{Model, WhisperModel, MODELDIR};
+use crate::model::Transcriber;
 
 mod capture;
 
@@ -21,18 +19,9 @@ mod transcribe;
 
 pub const APP_NAME: &str = "mind_dump";
 
-fn setup_model(model: Model) -> WhisperModel {
-    // Silences the whisper.cpp logs
-    install_whisper_log_trampoline();
-    let model_dir = MODELDIR.as_path();
-    fs::create_dir_all(model_dir).expect("Failed to create model directory");
-    WhisperModel::with_model(model).load()
-}
-
 fn run_cli(args: Args) {
     let shortcut = args.shortcut;
-    let model = args.model;
-    let whisper_model = Arc::new(setup_model(model));
+    let transcriber = Arc::new(Transcriber::load(args.model).expect("Failed to load model"));
 
     let mut clipboard = Clipboard::new().unwrap();
     out::preamble_cli(&shortcut, args.hold_duration);
@@ -64,7 +53,7 @@ fn run_cli(args: Args) {
         let (capture_rx, stop_signal, capture_handle) = capture::start_capture_thread(meter_callback, display_callback);
         // Start the transcribe thread
         let (transcribe_rx, transcribe_handle) =
-            transcribe::start_transcribe_thread(capture_rx, Arc::clone(&whisper_model));
+            transcribe::start_transcribe_thread(capture_rx, Arc::clone(&transcriber));
 
         let release_handle = keys::start_key_release_thread(&shortcut);
         release_handle.join().unwrap().unwrap();
@@ -106,7 +95,6 @@ fn run_cli(args: Args) {
 
 #[cfg(feature = "gui")]
 fn run_gui(_args: Args) -> eframe::Result {
-    install_whisper_log_trampoline();
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([370.0, 600.0])
