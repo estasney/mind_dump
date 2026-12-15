@@ -2,6 +2,7 @@ use arboard::Clipboard;
 use arg_parser::Args;
 use clap::Parser;
 use std::sync::{Arc, Mutex};
+use std::{io, panic, thread};
 use crate::meter::{CliDisplay, FftMeter, FftMeterDisplay};
 use crate::model::Transcriber;
 
@@ -19,7 +20,20 @@ mod transcribe;
 
 pub const APP_NAME: &str = "mind_dump";
 
+fn pause_on_panic() {
+    let default_hook = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
+        default_hook(info);
+        // Keeps a double-clicked console open.
+        if thread::current().name() == Some("main") {
+            eprintln!("Press Enter to exit.");
+            let _ = io::stdin().read_line(&mut String::new());
+        }
+    }));
+}
+
 fn run_cli(args: Args) {
+    pause_on_panic();
     let shortcut = args.shortcut;
     let transcriber = Arc::new(Transcriber::load(args.model)
         .unwrap_or_else(|error| panic!("{error}")));
