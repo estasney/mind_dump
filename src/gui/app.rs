@@ -1,11 +1,16 @@
 use crate::gui::{model_combo, MindDumpApp};
 use eframe::emath::Vec2b;
 use egui::{Color32, Context, ScrollArea, Style};
+use std::time::Duration;
 
 
 impl eframe::App for MindDumpApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         let mut select_model_index = None;
+        self.finish_loading();
+        if self.loading.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
 
         egui::TopBottomPanel::top("top_panel").show(ctx, |ui| {
             ui.horizontal(|ui| {
@@ -14,17 +19,20 @@ impl eframe::App for MindDumpApp {
                     .spacing([40.0, 4.0])
                     .show(ui, |ui| {
                         ui.label("Model:");
-                        egui::ComboBox::from_id_salt("Model")
-                            .selected_text(self.model_file().display_name())
-                            .show_ui(ui, |ui| {
-                                for (index, model_file) in self.model_files.iter().enumerate() {
-                                    let is_selected = self.model_file_index == index;
-                                    let layout_job = model_combo::model_combo_option(model_file);
-                                    if ui.selectable_label(is_selected, layout_job).clicked() {
-                                        select_model_index = Some(index);
+                        ui.add_enabled_ui(self.loading.is_none(), |ui| {
+                            egui::ComboBox::from_id_salt("Model")
+                                .selected_text(self.model_file().display_name())
+                                .show_ui(ui, |ui| {
+                                    for (index, model_file) in self.model_files.iter().enumerate() {
+                                        let is_selected = self.model_file_index == index;
+                                        let layout_job =
+                                            model_combo::model_combo_option(model_file);
+                                        if ui.selectable_label(is_selected, layout_job).clicked() {
+                                            select_model_index = Some(index);
+                                        }
                                     }
-                                }
-                            });
+                                });
+                        });
                     });
             });
         });
@@ -43,10 +51,20 @@ impl eframe::App for MindDumpApp {
                     self.fft_display
                         .display(ui, self.bands.lock().unwrap().clone());
                     ui.ctx().request_repaint();
-                } else {
-                    if ui.button("Start recording").clicked() {
-                        self.start_recording();
+                } else if self.loading.is_some() {
+                    ui.spinner();
+                    let action = if self.model_file().downloaded {
+                        "Loading"
+                    } else {
+                        "Downloading"
+                    };
+                    ui.label(format!("{action} {}…", self.model_file().display_name()));
+                } else if self.transcriber.is_none() {
+                    if ui.button("Download model").clicked() {
+                        self.start_loading();
                     }
+                } else if ui.button("Start recording").clicked() {
+                    self.start_recording();
                 }
             });
         });
