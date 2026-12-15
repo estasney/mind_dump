@@ -1,6 +1,5 @@
-# Bump the crate version when a merged pull request changes the app, in a commit to master, then publish a GitHub release.
-# The label "major" or "minor" on the pull request selects the level. Without a label, the patch number goes up.
-# The build and release jobs live here because a tag pushed with GITHUB_TOKEN does not start other workflows.
+# Labels major and minor pick the level. Default: patch.
+# Build and release live here: a GITHUB_TOKEN tag starts no workflows.
 name: Bump version
 
 on:

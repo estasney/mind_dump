@@ -27,8 +27,6 @@ pub(crate) struct MindDumpApp {
     transcriptions: Vec<Transcription>,
     is_recording: bool,
     transcriber: Option<Arc<Transcriber>>,
-    /// Set when a model fails to download or load. Recording stays off
-    /// until the program restarts.
     model_error: Option<String>,
     capture_rx: Option<mpsc::Receiver<Vec<f32>>>,
     stop_signal: Option<Arc<Mutex<bool>>>,
@@ -103,7 +101,6 @@ impl MindDumpApp {
         }
     }
 
-    /// Loads the selected model, downloading it first if needed.
     fn load_transcriber(&mut self) {
         let model = self.model_file().model;
         match Transcriber::load(model) {
@@ -146,8 +143,6 @@ impl MindDumpApp {
         }
     }
 
-    /// Selects a model. A model that is not downloaded yet loads when
-    /// recording starts.
     pub fn set_model_file(&mut self, index: usize) {
         self.model_file_index = index;
         self.transcriber = None;
@@ -175,7 +170,6 @@ impl Default for MindDumpApp {
             bands: Arc::new(Mutex::new(vec![0; DEFAULT_N_BANDS])),
             fft_display: GuiDisplay::default(),
         };
-        // Loads the first model if it is downloaded.
         app.set_model_file(0);
         app
     }

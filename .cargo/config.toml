@@ -2,7 +2,6 @@
 run-cli = "run"
 run-gui = "run --features gui"
 
-# The sherpa-onnx Windows libraries use the static C runtime (/MT).
-# Rust must link the same runtime.
+# sherpa-onnx Windows libraries use the static CRT.
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]

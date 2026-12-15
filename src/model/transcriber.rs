@@ -3,15 +3,11 @@ use crate::model::Model;
 use sherpa_onnx::OfflineRecognizer;
 use std::io;
 
-/// Speech-to-text for one model. Holds the loaded recognizer, so every
-/// `Transcriber` is ready to use.
 pub struct Transcriber {
     recognizer: OfflineRecognizer,
 }
 
 impl Transcriber {
-    /// Downloads the model files if they are missing, then loads the model.
-    /// The error message names the model, so callers can show it as is.
     pub fn load(model: Model) -> io::Result<Self> {
         let name = model.display_name();
         if !model.is_downloaded() {
@@ -20,7 +16,6 @@ impl Transcriber {
                 io::Error::other(format!("Failed to download model {name}: {error}"))
             })?;
         }
-        // sherpa-onnx writes the reason for a failure to stderr only.
         let recognizer =
             OfflineRecognizer::create(&model.recognizer_config()).ok_or_else(|| {
                 io::Error::other(format!(
@@ -32,7 +27,6 @@ impl Transcriber {
         Ok(Transcriber { recognizer })
     }
 
-    /// Transcribes mono audio sampled at `SAMPLE_RATE`.
     pub fn transcribe(&self, samples: &[f32]) -> io::Result<String> {
         let stream = self.recognizer.create_stream();
         stream.accept_waveform(SAMPLE_RATE as i32, samples);
@@ -50,8 +44,7 @@ mod tests {
     use sherpa_onnx::Wave;
     use std::time::Instant;
 
-    /// Downloads every model and transcribes the Parakeet sample clip.
-    /// Run with `cargo test -- --ignored --nocapture` to compare latency.
+    /// Run with `-- --ignored --nocapture` to see latency.
     #[test]
     #[ignore = "downloads about 2 GB of models"]
     fn transcribes_sample_clip_with_every_model() {

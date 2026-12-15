@@ -32,7 +32,6 @@ pub enum Model {
     WhisperSmallEn,
 }
 
-/// The ONNX files of one model, grouped by the architecture that reads them.
 enum Layout {
     Transducer {
         encoder: &'static str,
@@ -174,7 +173,6 @@ pub fn scan_model_files() -> Vec<ModelFile> {
 }
 
 impl Model {
-    /// The Hugging Face repository that holds the sherpa-onnx export of this model.
     fn repo(&self) -> &'static str {
         match self {
             Model::ParakeetTdtV2 => "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8",
@@ -208,7 +206,6 @@ impl Model {
         }
     }
 
-    /// The folder that holds this model's files.
     pub fn dir(&self) -> PathBuf {
         MODELDIR.join(self.repo())
     }
@@ -224,9 +221,6 @@ impl Model {
         self.layout().recognizer_config(&self.dir())
     }
 
-    /// Downloads the files that are missing. Each file is written under a
-    /// temporary name and renamed when complete, so an interrupted download
-    /// never counts as present.
     pub fn download(&self) -> io::Result<()> {
         let dir = self.dir();
         fs::create_dir_all(&dir)?;
