@@ -116,10 +116,7 @@ impl MindDumpApp {
                 self.model_files[self.model_file_index].set_downloaded(true);
             }
             Ok(Err(error)) => self.model_error = Some(error.to_string()),
-            Err(_) => {
-                self.model_error =
-                    Some("Model loading stopped. The terminal shows the reason.".to_string())
-            }
+            Err(_) => self.model_error = Some("Model loading stopped.".to_string()),
         }
     }
 
