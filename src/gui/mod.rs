@@ -12,7 +12,9 @@ use egui::{
     ,
 };
 use include_dir::{include_dir, Dir};
+use std::io;
 use std::sync::{mpsc, Arc, Mutex};
+use std::thread::{self, JoinHandle};
 use transcript::Transcription;
 
 const DL_CHAR: &'static str = " ⤓";
@@ -28,6 +30,7 @@ pub(crate) struct MindDumpApp {
     is_recording: bool,
     transcriber: Option<Arc<Transcriber>>,
     model_error: Option<String>,
+    loading: Option<JoinHandle<io::Result<Transcriber>>>,
     capture_rx: Option<mpsc::Receiver<Vec<f32>>>,
     stop_signal: Option<Arc<Mutex<bool>>>,
     capture_handle: Option<std::thread::JoinHandle<std::io::Result<()>>>,
@@ -66,9 +69,6 @@ impl MindDumpApp {
     }
     
     fn start_recording(&mut self) {
-        if self.transcriber.is_none() {
-            self.load_transcriber();
-        }
         if let Some(transcriber) = &self.transcriber {
             self.is_recording = true;
             let meter = Arc::new(Mutex::new(FftMeter::default()));
@@ -101,14 +101,25 @@ impl MindDumpApp {
         }
     }
 
-    fn load_transcriber(&mut self) {
+    fn start_loading(&mut self) {
         let model = self.model_file().model;
-        match Transcriber::load(model) {
-            Ok(transcriber) => {
+        self.loading = Some(thread::spawn(move || Transcriber::load(model)));
+    }
+
+    fn finish_loading(&mut self) {
+        let Some(loading) = self.loading.take_if(|loading| loading.is_finished()) else {
+            return;
+        };
+        match loading.join() {
+            Ok(Ok(transcriber)) => {
                 self.transcriber = Some(Arc::new(transcriber));
                 self.model_files[self.model_file_index].set_downloaded(true);
             }
-            Err(error) => self.model_error = Some(error.to_string()),
+            Ok(Err(error)) => self.model_error = Some(error.to_string()),
+            Err(_) => {
+                self.model_error =
+                    Some("Model loading stopped. The terminal shows the reason.".to_string())
+            }
         }
     }
 
@@ -147,7 +158,7 @@ impl MindDumpApp {
         self.model_file_index = index;
         self.transcriber = None;
         if self.model_file().downloaded {
-            self.load_transcriber();
+            self.start_loading();
         }
     }
 }
@@ -159,6 +170,7 @@ impl Default for MindDumpApp {
             model_files: model::scan_model_files(),
             transcriber: None,
             model_error: None,
+            loading: None,
             transcriptions: Vec::new(),
             is_recording: false,
             stop_signal: None,
