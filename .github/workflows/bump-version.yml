@@ -1,0 +1,74 @@
+# Labels major and minor pick the level. Default: patch.
+# Build and release live here: a GITHUB_TOKEN tag starts no workflows.
+name: Bump version
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [master]
+    paths: ['src/**', 'assets/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bump-version
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    if: github.event.pull_request.merged
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.bump.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+      - name: Bump the version
+        id: bump
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          LEVEL: ${{ contains(github.event.pull_request.labels.*.name, 'major') && 'major' || contains(github.event.pull_request.labels.*.name, 'minor') && 'minor' || 'patch' }}
+        run: |
+          current=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          IFS=. read -r major minor patch <<<"$current"
+          case $LEVEL in
+            major) version="$((major + 1)).0.0" ;;
+            minor) version="$major.$((minor + 1)).0" ;;
+            patch) version="$major.$minor.$((patch + 1))" ;;
+          esac
+          sed -i "0,/^version = \"$current\"$/s//version = \"$version\"/" Cargo.toml
+          cargo update --workspace
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am "Bump the version to $version for #$PR"
+          git pull --rebase origin master
+          git tag "v$version"
+          git push --atomic origin master "v$version"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: bump
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: ${{ needs.bump.outputs.tag }}
+
+  release:
+    needs: [bump, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.bump.outputs.tag }}

@@ -2,6 +2,6 @@
 run-cli = "run"
 run-gui = "run --features gui"
 
-[target.x86_64-pc-windows-gnu]
-linker = "C:\\msys64\\ucrt64\\bin\\gcc.exe"
-ar = "C:\\msys64\\ucrt64\\bin\\ar.exe"
+# sherpa-onnx Windows libraries use the static CRT.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

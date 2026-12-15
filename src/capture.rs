@@ -10,7 +10,7 @@ type CaptureStopSignal = Arc<Mutex<bool>>;
 type CaptureThreadHandle = thread::JoinHandle<io::Result<()>>;
 pub type CaptureThread = (CaptureReceiver, CaptureStopSignal, CaptureThreadHandle);
 
-const SAMPLE_RATE: u32 = 16000;
+pub const SAMPLE_RATE: u32 = 16000;
 
 pub fn start_capture_thread<F, T>(stream_callback: F, mut display_callback: T) -> CaptureThread 
 where 

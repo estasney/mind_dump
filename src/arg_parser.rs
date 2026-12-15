@@ -11,8 +11,8 @@ pub struct Args {
     #[arg(short, long, value_parser=parse_shortcut, default_value="F9")]
     pub shortcut: Vec<Keycode>,
 
-    /// Which whisper model to use for transcription. (e.g. 'BaseEn')
-    #[arg(short, long, value_enum, default_value = "base-en")]
+    /// Which speech-to-text model to use for transcription. (e.g. 'parakeet-tdt-v2')
+    #[arg(short, long, value_enum, default_value = "parakeet-tdt-v2")]
     pub model: Model,
 
     /// The duration (in ms) to hold the shortcut key(s) to start recording audio. (e.g. 200)

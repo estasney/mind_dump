@@ -1,5 +1,5 @@
-mod whisper_model;
 mod model;
+mod transcriber;
 
-pub use whisper_model::WhisperModel;
-pub use model::{Model, ModelFile, scan_model_files, MODELDIR};
+pub use model::{scan_model_files, Model, ModelFile};
+pub use transcriber::Transcriber;
