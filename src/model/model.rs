@@ -208,7 +208,8 @@ impl Model {
         }
     }
 
-    fn dir(&self) -> PathBuf {
+    /// The folder that holds this model's files.
+    pub fn dir(&self) -> PathBuf {
         MODELDIR.join(self.repo())
     }
 

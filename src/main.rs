@@ -21,7 +21,8 @@ pub const APP_NAME: &str = "mind_dump";
 
 fn run_cli(args: Args) {
     let shortcut = args.shortcut;
-    let transcriber = Arc::new(Transcriber::load(args.model).expect("Failed to load model"));
+    let transcriber = Arc::new(Transcriber::load(args.model)
+        .unwrap_or_else(|error| panic!("{error}")));
 
     let mut clipboard = Clipboard::new().unwrap();
     out::preamble_cli(&shortcut, args.hold_duration);

@@ -11,14 +11,23 @@ pub struct Transcriber {
 
 impl Transcriber {
     /// Downloads the model files if they are missing, then loads the model.
+    /// The error message names the model, so callers can show it as is.
     pub fn load(model: Model) -> io::Result<Self> {
+        let name = model.display_name();
         if !model.is_downloaded() {
-            println!("Model {} not found, downloading...", model.display_name());
-            model.download()?;
+            println!("Model {name} not found, downloading...");
+            model.download().map_err(|error| {
+                io::Error::other(format!("Failed to download model {name}: {error}"))
+            })?;
         }
+        // sherpa-onnx writes the reason for a failure to stderr only.
         let recognizer =
             OfflineRecognizer::create(&model.recognizer_config()).ok_or_else(|| {
-                io::Error::other(format!("Failed to load model {}", model.display_name()))
+                io::Error::other(format!(
+                    "Failed to load model {name} from {}. The terminal shows the reason. \
+                 If the files are damaged, delete that folder to download them again.",
+                    model.dir().display()
+                ))
             })?;
         Ok(Transcriber { recognizer })
     }

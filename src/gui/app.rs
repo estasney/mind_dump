@@ -1,6 +1,6 @@
 use crate::gui::{model_combo, MindDumpApp};
 use eframe::emath::Vec2b;
-use egui::{Context, ScrollArea, Style};
+use egui::{Color32, Context, ScrollArea, Style};
 
 
 impl eframe::App for MindDumpApp {
@@ -30,6 +30,11 @@ impl eframe::App for MindDumpApp {
         });
 
         egui::TopBottomPanel::bottom("bottom_panel").show(ctx, |ui| {
+            if let Some(error) = &self.model_error {
+                ui.colored_label(Color32::LIGHT_RED, error);
+                ui.label("Restart mind_dump to try again.");
+                return;
+            }
             ui.horizontal(|ui| {
                 if self.is_recording {
                     if ui.button("Stop recording").clicked() {

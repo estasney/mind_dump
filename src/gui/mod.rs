@@ -27,6 +27,9 @@ pub(crate) struct MindDumpApp {
     transcriptions: Vec<Transcription>,
     is_recording: bool,
     transcriber: Option<Arc<Transcriber>>,
+    /// Set when a model fails to download or load. Recording stays off
+    /// until the program restarts.
+    model_error: Option<String>,
     capture_rx: Option<mpsc::Receiver<Vec<f32>>>,
     stop_signal: Option<Arc<Mutex<bool>>>,
     capture_handle: Option<std::thread::JoinHandle<std::io::Result<()>>>,
@@ -108,7 +111,7 @@ impl MindDumpApp {
                 self.transcriber = Some(Arc::new(transcriber));
                 self.model_files[self.model_file_index].set_downloaded(true);
             }
-            Err(error) => eprintln!("Error: {}", error),
+            Err(error) => self.model_error = Some(error.to_string()),
         }
     }
 
@@ -156,22 +159,11 @@ impl MindDumpApp {
 
 impl Default for MindDumpApp {
     fn default() -> Self {
-        let model_files = model::scan_model_files();
-        // The transcriber is None until the first model is downloaded.
-        let transcriber = model_files
-            .first()
-            .filter(|model_file| model_file.downloaded)
-            .and_then(|model_file| match Transcriber::load(model_file.model) {
-                Ok(transcriber) => Some(Arc::new(transcriber)),
-                Err(error) => {
-                    eprintln!("Error: {}", error);
-                    None
-                }
-            });
-        Self {
+        let mut app = Self {
             model_file_index: 0,
-            model_files,
-            transcriber,
+            model_files: model::scan_model_files(),
+            transcriber: None,
+            model_error: None,
             transcriptions: Vec::new(),
             is_recording: false,
             stop_signal: None,
@@ -182,7 +174,10 @@ impl Default for MindDumpApp {
             n_bands: DEFAULT_N_BANDS,
             bands: Arc::new(Mutex::new(vec![0; DEFAULT_N_BANDS])),
             fft_display: GuiDisplay::default(),
-        }
+        };
+        // Loads the first model if it is downloaded.
+        app.set_model_file(0);
+        app
     }
 }
 
