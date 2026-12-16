@@ -1,10 +1,12 @@
-use crate::capture::SAMPLE_RATE;
+use crate::capture::Recording;
 use crate::model::Model;
-use sherpa_onnx::OfflineRecognizer;
+use sherpa_onnx::{LinearResampler, OfflineRecognizer};
+use std::borrow::Cow;
 use std::io;
 
 pub struct Transcriber {
     recognizer: OfflineRecognizer,
+    sample_rate: i32,
 }
 
 impl Transcriber {
@@ -16,20 +18,31 @@ impl Transcriber {
                 io::Error::other(format!("Failed to download model {name}: {error}"))
             })?;
         }
-        let recognizer =
-            OfflineRecognizer::create(&model.recognizer_config()).ok_or_else(|| {
-                io::Error::other(format!(
-                    "Failed to load model {name} from {}. The terminal shows the reason. \
+        let config = model.recognizer_config();
+        let recognizer = OfflineRecognizer::create(&config).ok_or_else(|| {
+            io::Error::other(format!(
+                "Failed to load model {name} from {}. The terminal shows the reason. \
                  If the files are damaged, delete that folder to download them again.",
-                    model.dir().display()
-                ))
-            })?;
-        Ok(Transcriber { recognizer })
+                model.dir().display()
+            ))
+        })?;
+        Ok(Transcriber {
+            recognizer,
+            sample_rate: config.feat_config.sample_rate,
+        })
     }
 
-    pub fn transcribe(&self, samples: &[f32]) -> io::Result<String> {
+    pub fn transcribe(&self, recording: &Recording) -> io::Result<String> {
+        let rate = recording.sample_rate as i32;
+        let samples = if rate == self.sample_rate {
+            Cow::Borrowed(recording.samples.as_slice())
+        } else {
+            let resampler = LinearResampler::create(rate, self.sample_rate)
+                .ok_or_else(|| io::Error::other(format!("Failed to resample {rate} Hz audio")))?;
+            Cow::Owned(resampler.resample(&recording.samples, true))
+        };
         let stream = self.recognizer.create_stream();
-        stream.accept_waveform(SAMPLE_RATE as i32, samples);
+        stream.accept_waveform(self.sample_rate, &samples);
         self.recognizer.decode(&stream);
         stream
             .get_result()
@@ -44,10 +57,7 @@ mod tests {
     use sherpa_onnx::Wave;
     use std::time::Instant;
 
-    /// Run with `-- --ignored --nocapture` to see latency.
-    #[test]
-    #[ignore = "downloads about 2 GB of models"]
-    fn transcribes_sample_clip_with_every_model() {
+    fn sample_clip() -> Recording {
         let clip_dir = std::env::temp_dir().join("mind_dump_test");
         std::fs::create_dir_all(&clip_dir).unwrap();
         let clip_path = clip_dir.join("0.wav");
@@ -57,13 +67,23 @@ mod tests {
             std::fs::write(&clip_path, &bytes).unwrap();
         }
         let wave = Wave::read(clip_path.to_str().unwrap()).unwrap();
-        assert_eq!(wave.sample_rate(), SAMPLE_RATE as i32);
-        let clip_seconds = wave.samples().len() as f32 / SAMPLE_RATE as f32;
+        Recording {
+            samples: wave.samples().to_vec(),
+            sample_rate: wave.sample_rate() as u32,
+        }
+    }
+
+    /// Run with `-- --ignored --nocapture` to see latency.
+    #[test]
+    #[ignore = "downloads about 2 GB of models"]
+    fn transcribes_sample_clip_with_every_model() {
+        let clip = sample_clip();
+        let clip_seconds = clip.samples.len() as f32 / clip.sample_rate as f32;
 
         for model in Model::iter() {
             let transcriber = Transcriber::load(model).unwrap();
             let start = Instant::now();
-            let text = transcriber.transcribe(wave.samples()).unwrap();
+            let text = transcriber.transcribe(&clip).unwrap();
             let elapsed = start.elapsed();
             println!(
                 "{:<16} {:>6.0} ms for {clip_seconds:.1} s of audio: {text}",
@@ -72,5 +92,22 @@ mod tests {
             );
             assert!(!text.is_empty());
         }
+    }
+
+    #[test]
+    #[ignore = "downloads a model"]
+    fn transcribes_48_khz_audio_like_16_khz_audio() {
+        let clip = sample_clip();
+        let upsampler = LinearResampler::create(clip.sample_rate as i32, 48000).unwrap();
+        let clip_48_khz = Recording {
+            samples: upsampler.resample(&clip.samples, true),
+            sample_rate: 48000,
+        };
+        let transcriber = Transcriber::load(Model::ParakeetTdtV2).unwrap();
+
+        assert_eq!(
+            transcriber.transcribe(&clip_48_khz).unwrap(),
+            transcriber.transcribe(&clip).unwrap()
+        );
     }
 }
