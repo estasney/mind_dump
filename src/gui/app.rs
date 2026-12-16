@@ -1,3 +1,4 @@
+use crate::capture::{self, InputChoice};
 use crate::gui::{model_combo, MindDumpApp};
 use eframe::emath::Vec2b;
 use egui::{Color32, Context, ScrollArea, Style};
@@ -7,6 +8,7 @@ use std::time::Duration;
 impl eframe::App for MindDumpApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         let mut select_model_index = None;
+        let mut select_input = None;
         self.finish_loading();
         if self.loading.is_some() {
             ctx.request_repaint_after(Duration::from_millis(100));
@@ -33,6 +35,42 @@ impl eframe::App for MindDumpApp {
                                     }
                                 });
                         });
+                        ui.end_row();
+
+                        ui.label("Microphone:");
+                        ui.add_enabled_ui(!self.is_recording, |ui| {
+                            ui.horizontal(|ui| {
+                                egui::ComboBox::from_id_salt("Microphone")
+                                    .selected_text(self.input.label())
+                                    .show_ui(ui, |ui| {
+                                        let choices = std::iter::once(InputChoice::SystemDefault)
+                                            .chain(
+                                                self.input_names
+                                                    .iter()
+                                                    .cloned()
+                                                    .map(InputChoice::Named),
+                                            );
+                                        for choice in choices {
+                                            let is_selected = self.input == choice;
+                                            if ui
+                                                .selectable_label(is_selected, choice.label())
+                                                .clicked()
+                                            {
+                                                select_input = Some(choice);
+                                            }
+                                        }
+                                    });
+                                if ui.button("Refresh").clicked() {
+                                    match capture::input_device_names() {
+                                        Ok(names) => self.input_names = names,
+                                        Err(error) => {
+                                            self.recording_error = Some(error.to_string())
+                                        }
+                                    }
+                                }
+                            });
+                        });
+                        ui.end_row();
                     });
             });
         });
@@ -42,6 +80,9 @@ impl eframe::App for MindDumpApp {
                 ui.colored_label(Color32::LIGHT_RED, error);
                 ui.label("Restart mind_dump to try again.");
                 return;
+            }
+            if let Some(error) = &self.recording_error {
+                ui.colored_label(Color32::LIGHT_RED, error);
             }
             ui.horizontal(|ui| {
                 if self.is_recording {
@@ -87,6 +128,10 @@ impl eframe::App for MindDumpApp {
 
         if let Some(index) = select_model_index {
             self.set_model_file(index);
+        }
+        if let Some(choice) = select_input {
+            self.input = choice;
+            self.recording_error = None;
         }
     }
 }

@@ -4,7 +4,9 @@ use clap::Parser;
 use std::sync::{Arc, Mutex};
 use std::{io, panic, thread};
 use crate::meter::{CliDisplay, FftMeter, FftMeterDisplay};
+use crate::capture::InputChoice;
 use crate::model::Transcriber;
+use cpal::traits::DeviceTrait;
 
 mod capture;
 
@@ -32,9 +34,22 @@ fn pause_on_panic() {
     }));
 }
 
+fn list_devices() {
+    match capture::input_device_names() {
+        Ok(names) if names.is_empty() => println!("No microphones found."),
+        Ok(names) => names.iter().for_each(|name| println!("{name}")),
+        Err(error) => eprintln!("Error: {error}"),
+    }
+}
+
 fn run_cli(args: Args) {
     pause_on_panic();
     let shortcut = args.shortcut;
+    let input = args.device.map_or(InputChoice::SystemDefault, InputChoice::Named);
+    match input.resolve().and_then(|device| device.name().map_err(io::Error::other)) {
+        Ok(name) => println!("Microphone: {name}"),
+        Err(error) => eprintln!("Error: {error}"),
+    }
     let transcriber = Arc::new(Transcriber::load(args.model)
         .unwrap_or_else(|error| panic!("{error}")));
 
@@ -65,7 +80,15 @@ fn run_cli(args: Args) {
             display.display(fft_result);
         };
         
-        let (capture_rx, stop_signal, capture_handle) = capture::start_capture_thread(meter_callback, display_callback);
+        let (capture_rx, stop_signal, capture_handle) =
+            match capture::start_capture_thread(&input, meter_callback, display_callback) {
+                Ok(capture) => capture,
+                Err(error) => {
+                    eprintln!("Error: {error}");
+                    keys::start_key_release_thread(&shortcut).join().unwrap().unwrap();
+                    continue;
+                }
+            };
         // Start the transcribe thread
         let (transcribe_rx, transcribe_handle) =
             transcribe::start_transcribe_thread(capture_rx, Arc::clone(&transcriber));
@@ -79,7 +102,7 @@ fn run_cli(args: Args) {
         }
         // Capture thread will send captured audio data to transcribe thread
         // Wait for capture thread to finish
-        capture_handle.join().unwrap().unwrap();
+        capture_handle.join().expect("The microphone thread panicked");
         display_clone.clear();
 
         clipboard.clear().unwrap();
@@ -109,7 +132,8 @@ fn run_cli(args: Args) {
 
 
 #[cfg(feature = "gui")]
-fn run_gui(_args: Args) -> eframe::Result {
+fn run_gui(args: Args) -> eframe::Result {
+    let input = args.device.map_or(InputChoice::SystemDefault, InputChoice::Named);
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([370.0, 600.0])
@@ -119,14 +143,16 @@ fn run_gui(_args: Args) -> eframe::Result {
     eframe::run_native(
         "Mind Dump",
         native_options,
-        Box::new(|cc| Ok(Box::new(gui::MindDumpApp::new(cc)))),
+        Box::new(|cc| Ok(Box::new(gui::MindDumpApp::new(cc, input)))),
     )
 }
 
 #[cfg(feature = "gui")]
 fn main() {
     let args = Args::parse();
-    if args.gui {
+    if args.list_devices {
+        list_devices();
+    } else if args.gui {
         run_gui(args).expect("Failed to run GUI");
     } else {
         run_cli(args);
@@ -136,5 +162,9 @@ fn main() {
 #[cfg(not(feature = "gui"))]
 fn main() {
     let args = Args::parse();
-    run_cli(args);
+    if args.list_devices {
+        list_devices();
+    } else {
+        run_cli(args);
+    }
 }

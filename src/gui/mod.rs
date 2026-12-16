@@ -2,6 +2,7 @@ mod transcript;
 mod app;
 mod model_combo;
 
+use crate::capture::InputChoice;
 use crate::{capture, model, transcribe};
 
 use crate::meter::{FftMeter, GuiDisplay, DEFAULT_N_BANDS};
@@ -31,9 +32,11 @@ pub(crate) struct MindDumpApp {
     transcriber: Option<Arc<Transcriber>>,
     model_error: Option<String>,
     loading: Option<JoinHandle<io::Result<Transcriber>>>,
-    capture_rx: Option<mpsc::Receiver<capture::Recording>>,
+    input: InputChoice,
+    input_names: Vec<String>,
+    recording_error: Option<String>,
     stop_signal: Option<Arc<Mutex<bool>>>,
-    capture_handle: Option<std::thread::JoinHandle<std::io::Result<()>>>,
+    capture_handle: Option<JoinHandle<()>>,
     transcribe_handle: Option<std::thread::JoinHandle<std::io::Result<()>>>,
     transcribe_rx: Option<mpsc::Receiver<String>>,
     n_bands: usize,
@@ -45,7 +48,7 @@ pub(crate) struct MindDumpApp {
 static ASSETS_DIR: Dir = include_dir!("$CARGO_MANIFEST_DIR/assets");
 
 impl MindDumpApp {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, input: InputChoice) -> Self {
         let mut fonts = FontDefinitions::default();
         let roboto_font = ASSETS_DIR
             .get_file("fonts/Inter_18pt-Thin.ttf")
@@ -61,7 +64,7 @@ impl MindDumpApp {
             .unwrap()
             .insert(0, "Inter".to_owned());
         cc.egui_ctx.set_fonts(fonts);
-        MindDumpApp::default()
+        MindDumpApp::with_input(input)
     }
 
     fn model_file(&self) -> &ModelFile {
@@ -69,8 +72,8 @@ impl MindDumpApp {
     }
     
     fn start_recording(&mut self) {
+        self.recording_error = None;
         if let Some(transcriber) = &self.transcriber {
-            self.is_recording = true;
             let meter = Arc::new(Mutex::new(FftMeter::default()));
             let meter_clone = Arc::clone(&meter);
             let meter_callback = move |samples: &[f32]| {
@@ -88,14 +91,18 @@ impl MindDumpApp {
                 *bands_locked = fft_result;
             };
             let (capture_rx, stop_signal, capture_handle) =
-                capture::start_capture_thread(meter_callback, display_callback);
-            self.capture_rx = Some(capture_rx);
+                match capture::start_capture_thread(&self.input, meter_callback, display_callback) {
+                    Ok(capture) => capture,
+                    Err(error) => {
+                        self.recording_error = Some(error.to_string());
+                        return;
+                    }
+                };
+            self.is_recording = true;
             self.stop_signal = Some(stop_signal);
             self.capture_handle = Some(capture_handle);
-            let (transcribe_rx, transcribe_handle) = transcribe::start_transcribe_thread(
-                self.capture_rx.take().unwrap(),
-                Arc::clone(transcriber),
-            );
+            let (transcribe_rx, transcribe_handle) =
+                transcribe::start_transcribe_thread(capture_rx, Arc::clone(transcriber));
             self.transcribe_handle = Some(transcribe_handle);
             self.transcribe_rx = Some(transcribe_rx);
         }
@@ -132,7 +139,9 @@ impl MindDumpApp {
         // Capture thread will send captured audio to transcribe thread
         let capture_handle = self.capture_handle.take().unwrap();
         // Wait for capture thread to finish
-        capture_handle.join().unwrap().unwrap();
+        if capture_handle.join().is_err() {
+            self.recording_error = Some("The microphone thread stopped.".to_string());
+        }
         for segment in self.transcribe_rx.take().unwrap().iter() {
             self.transcriptions.push(Transcription {
                 text: segment,
@@ -142,9 +151,9 @@ impl MindDumpApp {
         }
         // Wait for transcribe thread
         let transcribe_handle = self.transcribe_handle.take().unwrap();
-        transcribe_handle.join().unwrap().unwrap_or_else(|e| {
-            eprintln!("Error: {}", e);
-        });
+        if let Ok(Err(error)) = transcribe_handle.join() {
+            self.recording_error = Some(error.to_string());
+        }
         {
             let mut lock = self.stop_signal.as_ref().unwrap().lock().unwrap();
             *lock = false;
@@ -160,9 +169,16 @@ impl MindDumpApp {
     }
 }
 
-impl Default for MindDumpApp {
-    fn default() -> Self {
+impl MindDumpApp {
+    fn with_input(input: InputChoice) -> Self {
+        let (input_names, recording_error) = match capture::input_device_names() {
+            Ok(names) => (names, None),
+            Err(error) => (Vec::new(), Some(error.to_string())),
+        };
         let mut app = Self {
+            input,
+            input_names,
+            recording_error,
             model_file_index: 0,
             model_files: model::scan_model_files(),
             transcriber: None,
@@ -171,7 +187,6 @@ impl Default for MindDumpApp {
             transcriptions: Vec::new(),
             is_recording: false,
             stop_signal: None,
-            capture_rx: None,
             capture_handle: None,
             transcribe_handle: None,
             transcribe_rx: None,
