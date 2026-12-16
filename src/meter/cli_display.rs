@@ -1,4 +1,4 @@
-use crate::meter::display::{FftMeterDisplay};
+use crate::meter::display::FftMeterDisplay;
 use crossterm::cursor::{Hide, MoveToColumn, RestorePosition, SavePosition};
 use crossterm::queue;
 use crossterm::style::Print;
@@ -14,7 +14,7 @@ pub struct CliDisplay {
 }
 
 impl CliDisplay {
-    pub fn new(n_bands: usize, bar_char: &String) -> CliDisplay {
+    pub fn new(n_bands: usize, bar_char: &str) -> CliDisplay {
         let mut bar_chars = vec![' '; n_bands];
         for (i, c) in bar_char.chars().enumerate() {
             if i < n_bands {

@@ -5,18 +5,10 @@ use std::time::Instant;
 #[derive(Debug, Clone)]
 pub struct Transcription {
     pub text: String,
-    pub index: usize,
     pub last_copied: Option<Instant>,
 }
 
 impl Transcription {
-    pub fn new(text: String, index: usize) -> Self {
-        Transcription {
-            text,
-            index,
-            last_copied: None,
-        }
-    }
     pub fn copy_text(&mut self) {
         self.last_copied = Some(Instant::now());
         let mut clipboard = arboard::Clipboard::new().unwrap();
@@ -39,7 +31,7 @@ impl Transcription {
     pub fn display(&mut self, ui: &mut Ui) -> Response {
         Frame::none()
             .fill(Color32::WHITE)
-            .stroke(egui::Stroke::new(3.0, Color32::BLACK))
+            .stroke(egui::Stroke::new(3.0_f32, Color32::BLACK))
             .rounding(Rounding::same(10.0))
             .inner_margin(egui::vec2(10.0, 10.0))
             .outer_margin(egui::vec2(0.0, 0.0))

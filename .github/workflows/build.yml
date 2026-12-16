@@ -1,15 +1,13 @@
+# Release build. The bump workflow calls it after a merge.
 name: Build
 
 on:
-  push:
-    branches: [master]
-  pull_request:
   workflow_call:
     inputs:
       ref:
-        description: Git ref to build. Empty means the ref of the event.
+        description: Git ref to build.
         type: string
-        default: ""
+        required: true
 
 permissions:
   contents: read
@@ -35,6 +33,7 @@ jobs:
       - name: Install the Linux audio and X11 libraries
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libx11-dev libxi-dev libxtst-dev
+      - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked
       - run: cp "target/release/${{ matrix.binary }}" "${{ matrix.asset }}"
         shell: bash

@@ -1,8 +1,8 @@
+use crate::model::Model;
 use clap::Parser;
 use device_query::Keycode;
 use std::str::FromStr;
 use std::time::Duration;
-use crate::model::Model;
 
 #[derive(Parser, Debug)]
 #[command()]

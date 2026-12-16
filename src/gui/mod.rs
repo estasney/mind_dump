@@ -1,6 +1,6 @@
-mod transcript;
 mod app;
 mod model_combo;
+mod transcript;
 
 use crate::capture::InputChoice;
 use crate::{capture, model, transcribe};
@@ -8,21 +8,17 @@ use crate::{capture, model, transcribe};
 use crate::meter::{FftMeter, GuiDisplay, DEFAULT_N_BANDS};
 use crate::model::{ModelFile, Transcriber};
 use eframe::epaint::FontFamily;
-use egui::{
-    Color32, FontData, FontDefinitions
-    ,
-};
+use egui::{Color32, FontData, FontDefinitions};
 use include_dir::{include_dir, Dir};
 use std::io;
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use transcript::Transcription;
 
-const DL_CHAR: &'static str = " ⤓";
-const CLIPBOARD_CHAR: &'static str = "📋";
-const CHECK_CHAR: &'static str = "✅";
+const DL_CHAR: &str = " ⤓";
+const CLIPBOARD_CHAR: &str = "📋";
+const CHECK_CHAR: &str = "✅";
 const GREEN: Color32 = Color32::from_rgb(110, 255, 110);
-
 
 pub(crate) struct MindDumpApp {
     model_file_index: usize,
@@ -70,7 +66,7 @@ impl MindDumpApp {
     fn model_file(&self) -> &ModelFile {
         &self.model_files[self.model_file_index]
     }
-    
+
     fn start_recording(&mut self) {
         self.recording_error = None;
         if let Some(transcriber) = &self.transcriber {
@@ -90,14 +86,17 @@ impl MindDumpApp {
                 let mut bands_locked = bands_clone.lock().unwrap();
                 *bands_locked = fft_result;
             };
-            let (capture_rx, stop_signal, capture_handle) =
-                match capture::start_capture_thread(&self.input, meter_callback, display_callback) {
-                    Ok(capture) => capture,
-                    Err(error) => {
-                        self.recording_error = Some(error.to_string());
-                        return;
-                    }
-                };
+            let (capture_rx, stop_signal, capture_handle) = match capture::start_capture_thread(
+                &self.input,
+                meter_callback,
+                display_callback,
+            ) {
+                Ok(capture) => capture,
+                Err(error) => {
+                    self.recording_error = Some(error.to_string());
+                    return;
+                }
+            };
             self.is_recording = true;
             self.stop_signal = Some(stop_signal);
             self.capture_handle = Some(capture_handle);
@@ -145,7 +144,6 @@ impl MindDumpApp {
         for segment in self.transcribe_rx.take().unwrap().iter() {
             self.transcriptions.push(Transcription {
                 text: segment,
-                index: self.transcriptions.len(),
                 last_copied: None,
             });
         }
@@ -198,5 +196,3 @@ impl MindDumpApp {
         app
     }
 }
-
-

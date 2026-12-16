@@ -8,15 +8,8 @@ pub struct GuiDisplay {
 }
 
 impl GuiDisplay {
-    pub fn new(
-        
-        min_height: f32,
-        max_height: f32,
-        data_min: usize,
-        data_max: usize,
-    ) -> Self {
+    pub fn new(min_height: f32, max_height: f32, data_min: usize, data_max: usize) -> Self {
         Self {
-            
             min_height,
             max_height,
             data_min,
@@ -24,7 +17,7 @@ impl GuiDisplay {
         }
     }
 
-    fn scale_values(&self, fft_bin_energies: &Vec<usize>) -> Vec<f32> {
+    fn scale_values(&self, fft_bin_energies: &[usize]) -> Vec<f32> {
         let range = (self.data_max - self.data_min) as f32;
         let height_range = self.max_height - self.min_height;
         fft_bin_energies

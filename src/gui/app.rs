@@ -4,7 +4,6 @@ use eframe::emath::Vec2b;
 use egui::{Color32, Context, ScrollArea, Style};
 use std::time::Duration;
 
-
 impl eframe::App for MindDumpApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         let mut select_model_index = None;
