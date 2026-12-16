@@ -6,45 +6,29 @@ use crossterm::terminal::{Clear, ClearType};
 use std::io::stdout;
 use std::io::Write;
 
-pub const CLI_NUM_BANDS: usize = 8;
-
 pub struct CliDisplay {
-    pub n_bands: usize,
     bar_chars: Vec<char>,
-}
-
-impl CliDisplay {
-    pub fn new(n_bands: usize, bar_char: &str) -> CliDisplay {
-        let mut bar_chars = vec![' '; n_bands];
-        for (i, c) in bar_char.chars().enumerate() {
-            if i < n_bands {
-                bar_chars[i] = c;
-            }
-        }
-        CliDisplay { n_bands, bar_chars }
-    }
 }
 
 impl Default for CliDisplay {
     fn default() -> Self {
-        CliDisplay::new(CLI_NUM_BANDS, &String::from(" ▁▂▃▄▅▆▇"))
+        CliDisplay {
+            bar_chars: " ▁▂▃▄▅▆▇".chars().collect(),
+        }
     }
 }
 
 impl FftMeterDisplay for CliDisplay {
-    fn display(&self, fft_bin_energies: Vec<usize>) {
-        let mut energy_chars = vec![' '; self.n_bands];
-        for (i, &bin) in fft_bin_energies.iter().enumerate() {
-            energy_chars[i] = self.bar_chars[bin];
-        }
+    fn display(&self, levels: Vec<f32>) {
+        let top = (self.bar_chars.len() - 1) as f32;
         let mut stdout = stdout();
         queue!(stdout, Hide).unwrap();
         queue!(stdout, Clear(ClearType::CurrentLine)).unwrap();
         queue!(stdout, MoveToColumn(0)).unwrap();
         queue!(stdout, SavePosition).unwrap();
-
-        for char in energy_chars.iter() {
-            queue!(stdout, Print(*char)).unwrap();
+        for level in levels {
+            let char = self.bar_chars[(level * top).round() as usize];
+            queue!(stdout, Print(char)).unwrap();
         }
         queue!(stdout, RestorePosition).unwrap();
         stdout.flush().unwrap();

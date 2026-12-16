@@ -1,84 +1,126 @@
-use crate::meter::mel::{MelFilterBank, MelFilterBankParams};
+use crate::meter::mel::MelFilterBank;
 use rustfft::num_complex::Complex;
 use rustfft::{Fft, FftPlanner};
-use std::sync::{Arc, Mutex};
+use std::f32::consts::TAU;
+use std::sync::Arc;
 
 pub const DEFAULT_N_BANDS: usize = 8;
 
-const BUFFER_TOLERANCE: usize = 4;
-
 pub struct FftMeter {
     fft: Arc<dyn Fft<f32>>,
-    fft_size: usize,
-    sample_buffer: Mutex<Vec<f32>>,
+    window: Vec<f32>,
     filters: MelFilterBank,
-    cached_norms: Vec<f32>,
-    cache_valid: bool,
+    recent: Vec<f32>,
+    has_new_samples: bool,
+    levels: Vec<f32>,
 }
 
 impl FftMeter {
-    pub fn new(config: &MelFilterBankParams) -> Self {
-        let mut planner = FftPlanner::new();
-        let fft = planner.plan_fft_forward(config.fft_size);
-        let sample_buffer = Mutex::new(Vec::new());
-        let filters = MelFilterBank::with_params(config);
-
+    pub fn new(sample_rate: u32) -> Self {
+        let fft_size = 512;
+        let window = (0..fft_size)
+            .map(|i| 0.5 - 0.5 * (TAU * i as f32 / fft_size as f32).cos())
+            .collect();
         FftMeter {
-            fft,
-            fft_size: config.fft_size,
-            sample_buffer,
-            filters,
-            cached_norms: Vec::new(),
-            cache_valid: false,
+            fft: FftPlanner::new().plan_fft_forward(fft_size),
+            window,
+            filters: MelFilterBank::new(DEFAULT_N_BANDS, fft_size, sample_rate),
+            recent: Vec::with_capacity(fft_size),
+            has_new_samples: false,
+            levels: vec![0.0; DEFAULT_N_BANDS],
         }
     }
+
     pub fn add_samples(&mut self, samples: &[f32]) {
-        if samples.is_empty() {
-            return;
-        }
-        self.sample_buffer
-            .lock()
-            .unwrap()
-            .extend_from_slice(samples);
-        self.cache_valid = false;
-        let current_buffer_len = self.sample_buffer.lock().unwrap().len();
-        if current_buffer_len > self.fft_size * BUFFER_TOLERANCE {
-            self.sample_buffer
-                .lock()
-                .unwrap()
-                .drain(..current_buffer_len - self.fft_size);
-        }
+        self.recent.extend_from_slice(samples);
+        let excess = self.recent.len().saturating_sub(self.window.len());
+        self.recent.drain(..excess);
+        self.has_new_samples |= !samples.is_empty();
     }
-    pub fn get_fft(&mut self, n_bands: usize) -> Vec<usize> {
-        // Check that we have at least FFT_SIZE samples
-        let mut input = {
-            let mut buffer_locked = self.sample_buffer.lock().unwrap();
-            if buffer_locked.len() < self.fft_size {
-                // Check if we can use a cached result
-                if self.cache_valid {
-                    return self
-                        .filters
-                        .map_to_range(&self.cached_norms, 0, n_bands - 1);
-                }
-                return vec![0; n_bands];
-            }
-            let input: Vec<Complex<f32>> = buffer_locked
-                .drain(..self.fft_size)
-                .map(|x| Complex { re: x, im: 0.0 })
+
+    /// Band levels from 0 to 1. The scale is fixed: -70 dB is 0 and -20 dB is 1,
+    /// where 0 dB is a full-scale sine.
+    pub fn levels(&mut self) -> Vec<f32> {
+        let (floor_db, ceiling_db) = (-70.0, -20.0);
+        if self.has_new_samples && self.recent.len() == self.window.len() {
+            let mut spectrum: Vec<Complex<f32>> = self
+                .recent
+                .iter()
+                .zip(&self.window)
+                .map(|(sample, weight)| Complex::new(sample * weight, 0.0))
                 .collect();
-            input
-        };
-        self.fft.process(&mut input);
-        let norms: Vec<f32> = input.iter().map(|x| x.norm_sqr()).collect();
-        self.cached_norms = norms.clone();
-        self.cache_valid = true;
-        let mel_result = self.filters.apply(&norms);
-        self.filters.map_to_range(&mel_result, 0, n_bands - 1)
+            self.fft.process(&mut spectrum);
+            let full_scale = (self.window.iter().sum::<f32>() / 2.0).powi(2);
+            let power: Vec<f32> = spectrum
+                .iter()
+                .map(|bin| bin.norm_sqr() / full_scale)
+                .collect();
+            self.levels = self
+                .filters
+                .apply(&power)
+                .iter()
+                .map(|&energy| {
+                    ((10.0 * energy.log10() - floor_db) / (ceiling_db - floor_db)).clamp(0.0, 1.0)
+                })
+                .collect();
+            self.has_new_samples = false;
+        }
+        self.levels.clone()
     }
 }
 
-impl Default for FftMeter {
-    fn default() -> Self {
-        FftMeter::new(&MelFilterBankParams::default())
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sine(sample_rate: u32, hz: f32, amplitude: f32) -> Vec<f32> {
+        (0..sample_rate / 10)
+            .map(|i| amplitude * (TAU * hz * i as f32 / sample_rate as f32).sin())
+            .collect()
+    }
+
+    fn levels_of(samples: &[f32], sample_rate: u32) -> Vec<f32> {
+        let mut meter = FftMeter::new(sample_rate);
+        meter.add_samples(samples);
+        meter.levels()
+    }
+
+    #[test]
+    fn quiet_noise_shows_no_bars() {
+        let noise: Vec<f32> = (0..4800u32)
+            .map(|i| (i.wrapping_mul(2654435761) as f32 / u32::MAX as f32 - 0.5) * 1e-4)
+            .collect();
+        assert!(levels_of(&noise, 48000).iter().all(|&level| level == 0.0));
+    }
+
+    #[test]
+    fn digital_silence_shows_no_bars() {
+        assert!(levels_of(&[0.0; 4800], 48000)
+            .iter()
+            .all(|&level| level == 0.0));
+    }
+
+    #[test]
+    fn tone_lights_the_same_band_at_any_sample_rate() {
+        let loudest_band = |sample_rate| {
+            let levels = levels_of(&sine(sample_rate, 1000.0, 0.1), sample_rate);
+            let band = (0..levels.len())
+                .max_by(|&a, &b| levels[a].total_cmp(&levels[b]))
+                .unwrap();
+            (band, levels[band])
+        };
+        let (band_16k, level_16k) = loudest_band(16000);
+        let (band_48k, level_48k) = loudest_band(48000);
+        assert_eq!(band_16k, band_48k);
+        assert!(level_16k > 0.5 && level_48k > 0.5);
+    }
+
+    #[test]
+    fn levels_hold_between_updates() {
+        let mut meter = FftMeter::new(16000);
+        meter.add_samples(&sine(16000, 1000.0, 0.1));
+        let first = meter.levels();
+        assert_eq!(first.len(), DEFAULT_N_BANDS);
+        assert_eq!(meter.levels(), first);
     }
 }

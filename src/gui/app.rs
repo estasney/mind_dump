@@ -89,7 +89,7 @@ impl eframe::App for MindDumpApp {
                         self.stop_recording();
                     }
                     self.fft_display
-                        .display(ui, self.bands.lock().unwrap().clone());
+                        .display(ui, self.levels.lock().unwrap().clone());
                     ui.ctx().request_repaint();
                 } else if self.loading.is_some() {
                     ui.spinner();
