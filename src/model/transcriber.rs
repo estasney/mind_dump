@@ -4,10 +4,9 @@ use sherpa_onnx::{LinearResampler, OfflineRecognizer};
 use std::borrow::Cow;
 use std::io;
 
-const MODEL_SAMPLE_RATE: u32 = 16000;
-
 pub struct Transcriber {
     recognizer: OfflineRecognizer,
+    sample_rate: i32,
 }
 
 impl Transcriber {
@@ -19,30 +18,31 @@ impl Transcriber {
                 io::Error::other(format!("Failed to download model {name}: {error}"))
             })?;
         }
-        let recognizer =
-            OfflineRecognizer::create(&model.recognizer_config()).ok_or_else(|| {
-                io::Error::other(format!(
-                    "Failed to load model {name} from {}. The terminal shows the reason. \
+        let config = model.recognizer_config();
+        let recognizer = OfflineRecognizer::create(&config).ok_or_else(|| {
+            io::Error::other(format!(
+                "Failed to load model {name} from {}. The terminal shows the reason. \
                  If the files are damaged, delete that folder to download them again.",
-                    model.dir().display()
-                ))
-            })?;
-        Ok(Transcriber { recognizer })
+                model.dir().display()
+            ))
+        })?;
+        Ok(Transcriber {
+            recognizer,
+            sample_rate: config.feat_config.sample_rate,
+        })
     }
 
     pub fn transcribe(&self, recording: &Recording) -> io::Result<String> {
-        let samples = match recording.sample_rate {
-            MODEL_SAMPLE_RATE => Cow::Borrowed(recording.samples.as_slice()),
-            rate => {
-                let resampler = LinearResampler::create(rate as i32, MODEL_SAMPLE_RATE as i32)
-                    .ok_or_else(|| {
-                        io::Error::other(format!("Failed to resample {rate} Hz audio"))
-                    })?;
-                Cow::Owned(resampler.resample(&recording.samples, true))
-            }
+        let rate = recording.sample_rate as i32;
+        let samples = if rate == self.sample_rate {
+            Cow::Borrowed(recording.samples.as_slice())
+        } else {
+            let resampler = LinearResampler::create(rate, self.sample_rate)
+                .ok_or_else(|| io::Error::other(format!("Failed to resample {rate} Hz audio")))?;
+            Cow::Owned(resampler.resample(&recording.samples, true))
         };
         let stream = self.recognizer.create_stream();
-        stream.accept_waveform(MODEL_SAMPLE_RATE as i32, &samples);
+        stream.accept_waveform(self.sample_rate, &samples);
         self.recognizer.decode(&stream);
         stream
             .get_result()
