@@ -5,7 +5,7 @@ mod transcript;
 use crate::capture::InputChoice;
 use crate::{capture, model, transcribe};
 
-use crate::meter::{FftMeter, GuiDisplay, DEFAULT_N_BANDS};
+use crate::meter::{GuiDisplay, DEFAULT_N_BANDS};
 use crate::model::{ModelFile, Transcriber};
 use eframe::epaint::FontFamily;
 use egui::{Color32, FontData, FontDefinitions};
@@ -35,8 +35,7 @@ pub(crate) struct MindDumpApp {
     capture_handle: Option<JoinHandle<()>>,
     transcribe_handle: Option<std::thread::JoinHandle<std::io::Result<()>>>,
     transcribe_rx: Option<mpsc::Receiver<String>>,
-    n_bands: usize,
-    bands: Arc<Mutex<Vec<usize>>>,
+    levels: Arc<Mutex<Vec<f32>>>,
     fft_display: GuiDisplay,
 }
 
@@ -70,33 +69,17 @@ impl MindDumpApp {
     fn start_recording(&mut self) {
         self.recording_error = None;
         if let Some(transcriber) = &self.transcriber {
-            let meter = Arc::new(Mutex::new(FftMeter::default()));
-            let meter_clone = Arc::clone(&meter);
-            let meter_callback = move |samples: &[f32]| {
-                meter_clone.lock().unwrap().add_samples(samples);
-            };
-            let n_bands = self.n_bands;
-            let bands_clone = Arc::clone(&self.bands);
-            let display_callback = move || {
-                let meter = Arc::clone(&meter);
-                let fft_result = {
-                    let mut meter_locked = meter.lock().unwrap();
-                    meter_locked.get_fft(n_bands)
+            let levels = Arc::clone(&self.levels);
+            let (capture_rx, stop_signal, capture_handle) =
+                match capture::start_capture_thread(&self.input, move |new_levels| {
+                    *levels.lock().unwrap() = new_levels
+                }) {
+                    Ok(capture) => capture,
+                    Err(error) => {
+                        self.recording_error = Some(error.to_string());
+                        return;
+                    }
                 };
-                let mut bands_locked = bands_clone.lock().unwrap();
-                *bands_locked = fft_result;
-            };
-            let (capture_rx, stop_signal, capture_handle) = match capture::start_capture_thread(
-                &self.input,
-                meter_callback,
-                display_callback,
-            ) {
-                Ok(capture) => capture,
-                Err(error) => {
-                    self.recording_error = Some(error.to_string());
-                    return;
-                }
-            };
             self.is_recording = true;
             self.stop_signal = Some(stop_signal);
             self.capture_handle = Some(capture_handle);
@@ -188,9 +171,8 @@ impl MindDumpApp {
             capture_handle: None,
             transcribe_handle: None,
             transcribe_rx: None,
-            n_bands: DEFAULT_N_BANDS,
-            bands: Arc::new(Mutex::new(vec![0; DEFAULT_N_BANDS])),
-            fft_display: GuiDisplay::default(),
+            levels: Arc::new(Mutex::new(vec![0.0; DEFAULT_N_BANDS])),
+            fft_display: GuiDisplay,
         };
         app.set_model_file(0);
         app

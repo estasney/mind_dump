@@ -1,11 +1,11 @@
 use crate::capture::InputChoice;
-use crate::meter::{CliDisplay, FftMeter, FftMeterDisplay};
+use crate::meter::{CliDisplay, FftMeterDisplay};
 use crate::model::Transcriber;
 use arboard::Clipboard;
 use arg_parser::Args;
 use clap::Parser;
 use cpal::traits::DeviceTrait;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::{io, panic, thread};
 
 mod capture;
@@ -67,26 +67,11 @@ fn run_cli(args: Args) {
         pressed_handle.join().unwrap().unwrap();
 
         // Start the capture thread
-        let meter = Arc::new(Mutex::new(FftMeter::default()));
-        let meter_clone = Arc::clone(&meter);
-        let meter_callback = move |samples: &[f32]| {
-            meter_clone.lock().unwrap().add_samples(samples);
-        };
-
         let display = Arc::new(CliDisplay::default());
         let display_clone = Arc::clone(&display);
 
-        let display_callback = move || {
-            let display = Arc::clone(&display);
-            let fft_result = {
-                let mut meter_locked = meter.lock().unwrap();
-                meter_locked.get_fft(display.n_bands)
-            };
-            display.display(fft_result);
-        };
-
         let (capture_rx, stop_signal, capture_handle) =
-            match capture::start_capture_thread(&input, meter_callback, display_callback) {
+            match capture::start_capture_thread(&input, move |levels| display.display(levels)) {
                 Ok(capture) => capture,
                 Err(error) => {
                     eprintln!("Error: {error}");

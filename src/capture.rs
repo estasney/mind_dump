@@ -1,8 +1,10 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{
     BuildStreamError, DefaultStreamConfigError, Device, DevicesError, FromSample, PlayStreamError,
-    SampleFormat, SizedSample, Stream, StreamConfig, StreamError,
+    SampleFormat, SizedSample, Stream, StreamConfig, StreamError, SupportedStreamConfig,
 };
+
+use crate::meter::FftMeter;
 
 use std::mem;
 use std::sync::mpsc::Receiver;
@@ -110,14 +112,9 @@ where
     )
 }
 
-/// Returns the playing stream and its sample rate.
-fn open_stream(
-    device: &Device,
-    on_samples: impl FnMut(&[f32]) + Send + 'static,
-    on_error: impl FnMut(StreamError) + Send + 'static,
-) -> io::Result<(Stream, u32)> {
+fn input_config(device: &Device) -> io::Result<SupportedStreamConfig> {
     // Windows shared mode accepts only the device's own format.
-    let supported = device.default_input_config().map_err(|error| match error {
+    device.default_input_config().map_err(|error| match error {
         DefaultStreamConfigError::DeviceNotAvailable => {
             io::Error::other("Microphone not available.")
         }
@@ -125,7 +122,15 @@ fn open_stream(
             io::Error::other("Microphone does not support recording.")
         }
         DefaultStreamConfigError::BackendSpecific { err } => io::Error::other(err.description),
-    })?;
+    })
+}
+
+fn open_stream(
+    device: &Device,
+    supported: &SupportedStreamConfig,
+    on_samples: impl FnMut(&[f32]) + Send + 'static,
+    on_error: impl FnMut(StreamError) + Send + 'static,
+) -> io::Result<Stream> {
     let config = supported.config();
     let stream = match supported.sample_format() {
         SampleFormat::F32 => build_mono_stream::<f32>(device, &config, on_samples, on_error),
@@ -151,18 +156,14 @@ fn open_stream(
         PlayStreamError::DeviceNotAvailable => io::Error::other("Microphone not available."),
         PlayStreamError::BackendSpecific { err } => io::Error::other(err.description),
     })?;
-    Ok((stream, config.sample_rate.0))
+    Ok(stream)
 }
 
-pub fn start_capture_thread<F, T>(
+/// `on_levels` receives the meter's band levels while recording.
+pub fn start_capture_thread(
     input: &InputChoice,
-    stream_callback: F,
-    mut display_callback: T,
-) -> io::Result<CaptureThread>
-where
-    F: Fn(&[f32]) + Send + 'static,
-    T: FnMut() + Send + 'static,
-{
+    mut on_levels: impl FnMut(Vec<f32>) + Send + 'static,
+) -> io::Result<CaptureThread> {
     let device = input.resolve()?;
     let stop_signal = Arc::new(Mutex::new(false));
     let stop_clone = Arc::clone(&stop_signal);
@@ -170,11 +171,21 @@ where
     let (recording_tx, recording_rx) = mpsc::channel();
 
     let handle = thread::spawn(move || {
+        let supported = match input_config(&device) {
+            Ok(supported) => supported,
+            Err(error) => {
+                let _ = opened_tx.send(Err(error));
+                return;
+            }
+        };
+        let sample_rate = supported.sample_rate().0;
+        let meter = Arc::new(Mutex::new(FftMeter::new(sample_rate)));
+        let meter_clone = Arc::clone(&meter);
         let capture_buffer = Arc::new(Mutex::new(Vec::new()));
         let capture_clone = Arc::clone(&capture_buffer);
         let on_samples = move |samples: &[f32]| {
             capture_clone.lock().unwrap().extend_from_slice(samples);
-            stream_callback(samples);
+            meter_clone.lock().unwrap().add_samples(samples);
         };
         let pending_error = Arc::new(Mutex::new(None));
         let error_clone = Arc::clone(&pending_error);
@@ -182,10 +193,10 @@ where
             *error_clone.lock().unwrap() = Some(error);
         };
 
-        let (stream, sample_rate) = match open_stream(&device, on_samples, on_error) {
-            Ok(opened) => {
+        let stream = match open_stream(&device, &supported, on_samples, on_error) {
+            Ok(stream) => {
                 let _ = opened_tx.send(Ok(()));
-                opened
+                stream
             }
             Err(error) => {
                 let _ = opened_tx.send(Err(error));
@@ -198,7 +209,7 @@ where
                 let _ = recording_tx.send(Err(stream_error(error)));
                 return;
             }
-            display_callback();
+            on_levels(meter.lock().unwrap().levels());
             thread::sleep(std::time::Duration::from_millis(50));
         }
         drop(stream);
