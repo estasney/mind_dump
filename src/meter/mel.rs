@@ -6,38 +6,6 @@ pub struct MelFilterBankParams {
     pub(crate) fft_size: usize,
 }
 
-impl MelFilterBankParams {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn n_mels(mut self, n_mels: usize) -> Self {
-        self.n_mels = n_mels;
-        self
-    }
-
-    pub fn f_min(mut self, f_min: usize) -> Self {
-        self.f_min = f_min;
-        self
-    }
-
-    pub fn f_max(mut self, f_max: usize) -> Self {
-        self.f_max = f_max;
-        self
-    }
-
-    pub fn fft_size(mut self, fft_size: usize) -> Self {
-        self.fft_size = fft_size;
-        self
-    }
-
-    pub fn sample_rate(mut self, sample_rate: usize) -> Self {
-        self.sample_rate = sample_rate;
-        self.f_max = sample_rate / 2;
-        self
-    }
-}
-
 impl Default for MelFilterBankParams {
     fn default() -> Self {
         Self {
@@ -54,11 +22,6 @@ pub struct MelFilterBank {
 }
 
 impl MelFilterBank {
-    // Constructor to initialize the Mel filter bank
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     pub fn with_params(params: &MelFilterBankParams) -> Self {
         let filters = MelFilterBank::create_mel_filter_bank(
             params.n_mels,
@@ -110,11 +73,11 @@ impl MelFilterBank {
             // let mut weights = vec![0.0; fft_size / 2 + 1];
             let mut weights = vec![0.0; fft_size / 2 + 1];
 
-            for j in start_bin..center_bin {
-                weights[j] = (j as f32 - start_bin as f32) / (center_bin as f32 - start_bin as f32);
+            for (weight, j) in weights[start_bin..center_bin].iter_mut().zip(start_bin..) {
+                *weight = (j as f32 - start_bin as f32) / (center_bin as f32 - start_bin as f32);
             }
-            for j in center_bin..end_bin {
-                weights[j] = (end_bin as f32 - j as f32) / (end_bin as f32 - center_bin as f32);
+            for (weight, j) in weights[center_bin..end_bin].iter_mut().zip(center_bin..) {
+                *weight = (end_bin as f32 - j as f32) / (end_bin as f32 - center_bin as f32);
             }
 
             filters.push(MelFilter {
@@ -137,12 +100,12 @@ impl MelFilterBank {
         let mut result = vec![0.0; self.filters.len()];
 
         for (bin, filter) in self.filters.iter().enumerate() {
-            let mut sum = 0.0;
-            // Each bin will work across multiple indices of the FFT output
             let (start, end) = filter.range;
-            for idx in start..end {
-                sum += fft[idx] * filter.weights[idx];
-            }
+            let sum: f32 = fft[start..end]
+                .iter()
+                .zip(&filter.weights[start..end])
+                .map(|(energy, weight)| energy * weight)
+                .sum();
             result[bin] = sum.log10();
         }
         result
@@ -175,7 +138,7 @@ impl MelFilterBank {
 
 impl Default for MelFilterBank {
     fn default() -> Self {
-        let params = MelFilterBankParams::new();
+        let params = MelFilterBankParams::default();
         let filters = MelFilterBank::create_mel_filter_bank(
             params.n_mels,
             params.fft_size,
@@ -193,11 +156,4 @@ type BinRange = (usize, usize);
 struct MelFilter {
     weights: Vec<f32>, // Coefficients for this filter
     range: BinRange,   // [start, end) bin indices for this filter
-}
-
-impl MelFilter {
-    // Constructor to create a single Mel filter
-    fn new(weights: Vec<f32>, range: BinRange) -> Self {
-        Self { weights, range }
-    }
 }

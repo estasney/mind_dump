@@ -17,9 +17,16 @@ The app downloads a model from Hugging Face the first time you use it.
 
 Select a model with `--model`, for example `--model parakeet-tdt-v3`.
 
+## Microphone
+
+The app records from the system default microphone.
+Run `--list-devices` to see the microphones, and `--device <name>` to pick one.
+The GUI has a microphone list.
+
 ## Releases
 
-GitHub Actions builds Linux and Windows binaries for every pull request.
+Pull requests that change the app run `cargo fmt --check`, `cargo clippy`, and `cargo test` on Linux and Windows.
+Each run also uploads debug binaries for 7 days.
 When a pull request that changes the app merges, a workflow bumps the version, tags it, and publishes a release.
 Add the label `minor` or `major` to the pull request to choose the level. Without a label, the patch number goes up.
 

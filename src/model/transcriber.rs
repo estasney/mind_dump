@@ -21,8 +21,7 @@ impl Transcriber {
         let config = model.recognizer_config();
         let recognizer = OfflineRecognizer::create(&config).ok_or_else(|| {
             io::Error::other(format!(
-                "Failed to load model {name} from {}. The terminal shows the reason. \
-                 If the files are damaged, delete that folder to download them again.",
+                "Failed to load model {name} from {}.",
                 model.dir().display()
             ))
         })?;

@@ -3,7 +3,6 @@ use rustfft::num_complex::Complex;
 use rustfft::{Fft, FftPlanner};
 use std::sync::{Arc, Mutex};
 
-
 pub const DEFAULT_N_BANDS: usize = 8;
 
 const BUFFER_TOLERANCE: usize = 4;
@@ -18,13 +17,12 @@ pub struct FftMeter {
 }
 
 impl FftMeter {
-    
     pub fn new(config: &MelFilterBankParams) -> Self {
         let mut planner = FftPlanner::new();
         let fft = planner.plan_fft_forward(config.fft_size);
         let sample_buffer = Mutex::new(Vec::new());
         let filters = MelFilterBank::with_params(config);
-        
+
         FftMeter {
             fft,
             fft_size: config.fft_size,
@@ -38,11 +36,17 @@ impl FftMeter {
         if samples.is_empty() {
             return;
         }
-        self.sample_buffer.lock().unwrap().extend_from_slice(samples);
+        self.sample_buffer
+            .lock()
+            .unwrap()
+            .extend_from_slice(samples);
         self.cache_valid = false;
         let current_buffer_len = self.sample_buffer.lock().unwrap().len();
         if current_buffer_len > self.fft_size * BUFFER_TOLERANCE {
-            self.sample_buffer.lock().unwrap().drain(..current_buffer_len - self.fft_size);
+            self.sample_buffer
+                .lock()
+                .unwrap()
+                .drain(..current_buffer_len - self.fft_size);
         }
     }
     pub fn get_fft(&mut self, n_bands: usize) -> Vec<usize> {
@@ -52,7 +56,9 @@ impl FftMeter {
             if buffer_locked.len() < self.fft_size {
                 // Check if we can use a cached result
                 if self.cache_valid {
-                    return self.filters.map_to_range(&self.cached_norms, 0, n_bands - 1);
+                    return self
+                        .filters
+                        .map_to_range(&self.cached_norms, 0, n_bands - 1);
                 }
                 return vec![0; n_bands];
             }
@@ -67,13 +73,12 @@ impl FftMeter {
         self.cached_norms = norms.clone();
         self.cache_valid = true;
         let mel_result = self.filters.apply(&norms);
-        self.filters
-            .map_to_range(&mel_result, 0, n_bands - 1)
+        self.filters.map_to_range(&mel_result, 0, n_bands - 1)
     }
 }
 
 impl Default for FftMeter {
     fn default() -> Self {
-        FftMeter::new(&MelFilterBankParams::new())
+        FftMeter::new(&MelFilterBankParams::default())
     }
 }

@@ -1,8 +1,8 @@
-use eframe::epaint::text::LayoutJob;
-use egui::{FontSelection, RichText, Style};
-use eframe::emath::Align;
 use crate::gui::{DL_CHAR, GREEN};
 use crate::model::ModelFile;
+use eframe::emath::Align;
+use eframe::epaint::text::LayoutJob;
+use egui::{FontSelection, RichText, Style};
 
 pub fn model_combo_option(model_file: &ModelFile) -> LayoutJob {
     let needs_download = !model_file.downloaded;

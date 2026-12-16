@@ -1,8 +1,8 @@
+use crate::model::Model;
 use clap::Parser;
 use device_query::Keycode;
 use std::str::FromStr;
 use std::time::Duration;
-use crate::model::Model;
 
 #[derive(Parser, Debug)]
 #[command()]
@@ -18,6 +18,14 @@ pub struct Args {
     /// The duration (in ms) to hold the shortcut key(s) to start recording audio. (e.g. 200)
     #[arg(long, default_value = "200", value_parser=parse_duration)]
     pub hold_duration: Duration,
+
+    /// Microphone to record from, as `--list-devices` shows it. Default: the system default.
+    #[arg(short, long)]
+    pub device: Option<String>,
+
+    /// List the microphones and exit
+    #[arg(long)]
+    pub list_devices: bool,
 
     /// Render in a GUI rather than the terminal
     #[cfg(feature = "gui")]

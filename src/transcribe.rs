@@ -6,23 +6,21 @@ use std::{io, thread};
 
 pub type TranscribeThread = (Receiver<String>, thread::JoinHandle<Result<(), io::Error>>);
 pub fn start_transcribe_thread(
-    capture_rx: Receiver<Recording>,
+    capture_rx: Receiver<io::Result<Recording>>,
     transcriber: Arc<Transcriber>,
 ) -> TranscribeThread {
     let (transcript_tx, transcript_rx): (Sender<String>, Receiver<String>) = mpsc::channel();
     let handle = thread::spawn(move || {
         let recording = capture_rx
             .recv()
-            .map_err(|_| io::Error::other("Failed to receive audio data from capture thread"))?;
+            .map_err(|_| io::Error::other("The recording stopped unexpectedly."))??;
         if recording.samples.is_empty() {
-            return Err(io::Error::other(
-                "Received empty audio data from capture thread",
-            ));
+            return Err(io::Error::other("The recording was empty."));
         }
 
         let transcript = transcriber.transcribe(&recording)?;
         if transcript.is_empty() {
-            return Err(io::Error::other("No speech found in the recording"));
+            return Err(io::Error::other("No speech found."));
         }
         transcript_tx
             .send(transcript)
