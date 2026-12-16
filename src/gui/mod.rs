@@ -31,7 +31,7 @@ pub(crate) struct MindDumpApp {
     transcriber: Option<Arc<Transcriber>>,
     model_error: Option<String>,
     loading: Option<JoinHandle<io::Result<Transcriber>>>,
-    capture_rx: Option<mpsc::Receiver<Vec<f32>>>,
+    capture_rx: Option<mpsc::Receiver<capture::Recording>>,
     stop_signal: Option<Arc<Mutex<bool>>>,
     capture_handle: Option<std::thread::JoinHandle<std::io::Result<()>>>,
     transcribe_handle: Option<std::thread::JoinHandle<std::io::Result<()>>>,
