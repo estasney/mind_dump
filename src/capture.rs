@@ -1,5 +1,8 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{Device, FromSample, SampleFormat, SizedSample, Stream, StreamConfig, StreamError};
+use cpal::{
+    BuildStreamError, DefaultStreamConfigError, Device, DevicesError, FromSample, PlayStreamError,
+    SampleFormat, SizedSample, Stream, StreamConfig, StreamError,
+};
 
 use std::mem;
 use std::sync::mpsc::Receiver;
@@ -29,24 +32,19 @@ impl InputChoice {
     pub fn resolve(&self) -> io::Result<Device> {
         let host = cpal::default_host();
         match self {
-            InputChoice::SystemDefault => host.default_input_device().ok_or_else(|| {
-                io::Error::other(
-                    "No microphone found. Connect one, or enable it in the system sound settings.",
-                )
-            }),
+            InputChoice::SystemDefault => host
+                .default_input_device()
+                .ok_or_else(|| io::Error::other("No microphone found.")),
             InputChoice::Named(name) => {
                 let mut matches = host
                     .input_devices()
-                    .map_err(io::Error::other)?
+                    .map_err(devices_error)?
                     .filter(|device| device.name().is_ok_and(|device_name| &device_name == name));
                 match (matches.next(), matches.next()) {
                     (Some(device), None) => Ok(device),
-                    (None, _) => Err(io::Error::other(format!(
-                        "No microphone named \"{name}\" is connected."
-                    ))),
+                    (None, _) => Err(io::Error::other(format!("No microphone named \"{name}\"."))),
                     (Some(_), Some(_)) => Err(io::Error::other(format!(
-                        "Several microphones are named \"{name}\". Choose the system default \
-                         and set the microphone in the system sound settings."
+                        "Several microphones named \"{name}\"."
                     ))),
                 }
             }
@@ -54,10 +52,23 @@ impl InputChoice {
     }
 }
 
+fn devices_error(error: DevicesError) -> io::Error {
+    match error {
+        DevicesError::BackendSpecific { err } => io::Error::other(err.description),
+    }
+}
+
+fn stream_error(error: StreamError) -> io::Error {
+    match error {
+        StreamError::DeviceNotAvailable => io::Error::other("Microphone disconnected."),
+        StreamError::BackendSpecific { err } => io::Error::other(err.description),
+    }
+}
+
 pub fn input_device_names() -> io::Result<Vec<String>> {
     Ok(cpal::default_host()
         .input_devices()
-        .map_err(io::Error::other)?
+        .map_err(devices_error)?
         .filter_map(|device| device.name().ok())
         .collect())
 }
@@ -106,8 +117,14 @@ fn open_stream(
     on_error: impl FnMut(StreamError) + Send + 'static,
 ) -> io::Result<(Stream, u32)> {
     // Windows shared mode accepts only the device's own format.
-    let supported = device.default_input_config().map_err(|error| {
-        io::Error::other(format!("Failed to read the microphone format: {error}"))
+    let supported = device.default_input_config().map_err(|error| match error {
+        DefaultStreamConfigError::DeviceNotAvailable => {
+            io::Error::other("Microphone not available.")
+        }
+        DefaultStreamConfigError::StreamTypeNotSupported => {
+            io::Error::other("Microphone does not support recording.")
+        }
+        DefaultStreamConfigError::BackendSpecific { err } => io::Error::other(err.description),
     })?;
     let config = supported.config();
     let stream = match supported.sample_format() {
@@ -117,14 +134,23 @@ fn open_stream(
         SampleFormat::I32 => build_mono_stream::<i32>(device, &config, on_samples, on_error),
         other => {
             return Err(io::Error::other(format!(
-                "The microphone uses an unsupported sample format: {other}"
+                "Unsupported microphone sample format: {other}."
             )))
         }
     }
-    .map_err(|error| io::Error::other(format!("Failed to open the microphone: {error}")))?;
-    stream
-        .play()
-        .map_err(|error| io::Error::other(format!("Failed to start the microphone: {error}")))?;
+    .map_err(|error| match error {
+        BuildStreamError::DeviceNotAvailable => io::Error::other("Microphone not available."),
+        BuildStreamError::StreamConfigNotSupported => {
+            io::Error::other("Microphone format not supported.")
+        }
+        BuildStreamError::InvalidArgument => io::Error::other("Invalid microphone settings."),
+        BuildStreamError::StreamIdOverflow => io::Error::other("Too many audio streams."),
+        BuildStreamError::BackendSpecific { err } => io::Error::other(err.description),
+    })?;
+    stream.play().map_err(|error| match error {
+        PlayStreamError::DeviceNotAvailable => io::Error::other("Microphone not available."),
+        PlayStreamError::BackendSpecific { err } => io::Error::other(err.description),
+    })?;
     Ok((stream, config.sample_rate.0))
 }
 
@@ -150,8 +176,8 @@ where
             capture_clone.lock().unwrap().extend_from_slice(samples);
             stream_callback(samples);
         };
-        let stream_error = Arc::new(Mutex::new(None));
-        let error_clone = Arc::clone(&stream_error);
+        let pending_error = Arc::new(Mutex::new(None));
+        let error_clone = Arc::clone(&pending_error);
         let on_error = move |error: StreamError| {
             *error_clone.lock().unwrap() = Some(error);
         };
@@ -168,10 +194,8 @@ where
         };
 
         while !*stop_clone.lock().unwrap() {
-            if let Some(error) = stream_error.lock().unwrap().take() {
-                let _ = recording_tx.send(Err(io::Error::other(format!(
-                    "The microphone stopped: {error}"
-                ))));
+            if let Some(error) = pending_error.lock().unwrap().take() {
+                let _ = recording_tx.send(Err(stream_error(error)));
                 return;
             }
             display_callback();
@@ -182,10 +206,7 @@ where
         let samples = mem::take(&mut *capture_buffer.lock().unwrap());
         // Windows gives zeros when microphone access is off.
         let recording = if !samples.is_empty() && samples.iter().all(|&sample| sample == 0.0) {
-            Err(io::Error::other(
-                "The microphone recorded only silence. Check that it is not muted. \
-                 On Windows, check Settings > Privacy & security > Microphone.",
-            ))
+            Err(io::Error::other("The microphone recorded only silence."))
         } else {
             Ok(Recording {
                 samples,

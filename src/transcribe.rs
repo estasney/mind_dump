@@ -20,7 +20,7 @@ pub fn start_transcribe_thread(
 
         let transcript = transcriber.transcribe(&recording)?;
         if transcript.is_empty() {
-            return Err(io::Error::other("No speech found in the recording"));
+            return Err(io::Error::other("No speech found."));
         }
         transcript_tx
             .send(transcript)
